@@ -186,6 +186,7 @@ does not ship non-human references.
 | vcf_norm (per caller) | `vcf_norm_{Mutect2,vardict,varscan2,muse,HaplotypeCaller,germline_strelkamanta,germline_caveman}` | bcftools >=1.22 | verbatim per-caller FILTER rules incl. vardict contig-header branch |
 | loop_vcf2maf_paired | `vcf2maf_{Mutect2,vardict,varscan2,muse,HaplotypeCaller}` | vcf2maf 1.6.22, ensembl-vep 114.2 | verbatim tumor/normal IDs per `get_vcf_name`; gated on `vep_cache_ready` |
 | loop_vcf2maf_germ_paired | `vcf2maf_germ_strelkamanta` / `vcf2maf_germ_caveman` | vcf2maf 1.6.22 | TUMOUR/NORMAL for CaVEMan; gated on `vep_cache_ready` |
+| unpaired WES vcf2maf tail (freebayes) | `vcf2maf_unpaired_freebayes` | vcf2maf 1.6.22, bcftools | FreeBayes VCF sorted with `bcftools sort` before vcf2maf (upstream `360c81d6`; `bcftools` added to the VEP env) |
 | merge_loop (somatic) | `merge_paired_maf` | merge_maf.R (verbatim) | driven via scripts/smk.R shim |
 | merge_paired_vcf | `merge_paired_vcf` | merge_caller_vcfs.py (verbatim) + pysam | driven via scripts/smk.py shim; upstream mini-test default stage `call_mut_vcf` |
 | merge_loop_germline | `merge_paired_germ_maf` | merge_maf.R (verbatim) | |
@@ -312,6 +313,10 @@ oxo-flow v0.16.0). The vcf2maf/
 VEP chain is gated on `vep_cache_ready` and was live-verified in the
 4-entry era; the merged-form pass covers the same rules (identical
 commands) once the VEP cache is present.
+
+The fleet evidence for these runs predates the current evidence schema
+(legacy), so the live badge stays at Verified until the community bench
+re-test.
 
 Mini-fixture degeneracy (900 bp chr21 + 20 kb chrX) is handled with
 documented fallbacks where a tool needs real signal (ExomeDepth/ASCAT/
