@@ -1,8 +1,14 @@
 # oxo-flow-clindet — Cancer genome & transcriptome analysis (WES/WGS/RNA): somatic+germline+CNV+SV calling, MAF annotation, case report
 
+<!-- oxo-flow-badges:start -->
+[![oxo-flow](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/oxo-flow-community/oxo-flow-community.github.io/status/badges/oxo-flow-clindet-rating.json&cacheSeconds=300)](https://oxo-flow-community.github.io/status/)
+[![live](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/oxo-flow-community/oxo-flow-community.github.io/status/badges/oxo-flow-clindet-live.json&cacheSeconds=300)](https://oxo-flow-community.github.io/status/)
+[![upstream](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/oxo-flow-community/oxo-flow-community.github.io/status/badges/oxo-flow-clindet-upstream.json&cacheSeconds=300)](https://oxo-flow-community.github.io/status/)
+<!-- oxo-flow-badges:end -->
+
 [![CI](https://github.com/WangLabCSU/oxo-flow-clindet/actions/workflows/ci.yml/badge.svg)](https://github.com/WangLabCSU/oxo-flow-clindet/actions/workflows/ci.yml)
 
-> ☆ Community · ⇄ Official port of [`zyllifeworld/clindet`](https://github.com/zyllifeworld/clindet) @ `582a9131`
+> ⇄ Official port of [`zyllifeworld/clindet`](https://github.com/zyllifeworld/clindet) @ `582a9131`
 > — same tools, same versions, same commands. Part of the
 > [oxo-flow-community catalog](https://oxo-flow-community.github.io/).
 
