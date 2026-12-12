@@ -7,8 +7,8 @@
   "source": {
     "repo": "zyllifeworld/clindet",
     "url": "https://github.com/zyllifeworld/clindet",
-    "tag": "582a9131",
-    "sha": "582a9131bc806ee36c8176573d029a260d90e6a9",
+    "tag": "360c81d6",
+    "sha": "360c81d6b3aff7fdb20b060d1195374ff3f8d2a5",
     "license": "MIT"
   },
   "created": "2026-08-15",
@@ -44,7 +44,7 @@
     "isofox",
     "bqsr"
   ],
-  "description": "Port of zyllifeworld/clindet in its upstream single-Snakefile form: one entry file, config run_type (wes|wgs|rna) selects the rule tree, and paired vs tumor-only WES is derived PER PAIR from the sample sheet (a pair without a control runs the tumor-only tree — engine wildcard-scoped when predicates). 188 rules: somatic SNV (Mutect2, VarDict, VarScan2, MuSE, HaplotypeCaller) + germline (Strelka2+Manta, CaVEMan); tumor-only callers (Mutect2/HaplotypeCaller/varscan2/Strelka/vardict/lofreq/freebayes); CNV subset (Control-FREEC, Sequenza, ExomeDepth, ASCAT); WGS SV (delly chain incl. germ, svaba, Manta somaticSV); opt-in BQSR; vcf2maf/VEP MAF annotation, region flagging, cancer report, MultiQC; RNA fusion/expression (arriba/TRUST4/isofox). Live-verified per run type on tx-ubuntu.",
+  "description": "Port of zyllifeworld/clindet in its upstream single-Snakefile form: one entry file, config run_type (wes|wgs|rna) selects the rule tree, and paired vs tumor-only WES is derived PER PAIR from the sample sheet (a pair without a control runs the tumor-only tree — engine wildcard-scoped when predicates). 188 rules: somatic SNV (Mutect2, VarDict, VarScan2, MuSE, HaplotypeCaller) + germline (Strelka2+Manta, CaVEMan); tumor-only callers (Mutect2/HaplotypeCaller/varscan2/Strelka/vardict/lofreq/freebayes); CNV subset (Control-FREEC, Sequenza, ExomeDepth, ASCAT); WGS SV (delly chain incl. germ, svaba, Manta somaticSV); opt-in BQSR; vcf2maf/VEP MAF annotation, region flagging, cancer report, MultiQC; RNA fusion/expression (arriba/TRUST4/isofox). Live-verified per run type on tx-ubuntu. RNA alternative splicing is excluded (the RNA path remains draft).",
   "scope": [
     "wes (run_type=wes, default): paired WES tree for pairs with a control + tumor-only WES tree for pairs without (fastp, bwa+GATK mapping/markdup, opt-in BQSR, 5 somatic SNV callers, Strelka2/Manta/CaVEMan germline, vcf2maf/VEP MAF, region flagging, cancer report, MultiQC)",
     "wgs (run_type=wgs): WGS metrics, the paired callers with WGS config, delly SV chain (call/filter/to_vcf/germ/delly2bnd), svaba, Manta somaticSV",
@@ -53,6 +53,7 @@
     "Non-human reference parity: GRCh37/38 + non-human config keys"
   ],
   "excluded": [
+    "RNA alternative splicing (upstream 360c81d6: workflow/RNA/rules/splicing.smk + envs/spladder.yaml + scripts/detect_strandness.py and select_suppa_fields.py + the RNA mapping single-end/layout refactor): STAR_splice_map, splicing_salmon_quant, splicing_detect_strandness, splicing_read_length, splicing_rmats (rMATS), splicing_majiq_ini/build/psi + splicing_voila_modulize/tsv (MAJIQ/Voila), splicing_suppa2_events/tpm/suppa2, splicing_spladder — MAJIQ needs an academic license and a custom Singularity image, the other callers need splicing transcriptome/event references not shipped in the mini fixture, and live RNA testing is out of scope; the ported RNA path stays draft",
     "CNV: purple/amber/cobalt/FACETS — HMF/Sanger custom containers (hmftools.sif, facets-suite image) + multi-GB hmf_pipeline_resources / snp-pileup PoN trees built via the upstream pull_zenodo run type; unpaired CNV (freec/purple) also not ported — the ported CNV gate is paired-only; the conda-portable subset freec/sequenza/exomedepth/ASCAT IS ported and live-verified",
     "CNV: SM_check / CNA_ABSOLUTE_GISTIC / CNA_Battenberg — marked 'for future development' upstream (workflow/WES/rules/rtm/paired/CNV.smk comment); ABSOLUTE/GISTIC2 are Broad tools without conda packages (same family: WGS ASCAT_GISTIC), Battenberg needs the cgpbattenberg sif + 1000G impute reference data",
     "SV: gridss/BRASS/linx/igcaller/jasmine — upstream custom sifs (gridss 2.13.2, brass634, linx, jasminesv) or hardcoded local software paths (/public/ClinicalExam/...) plus Sanger/HMF reference trees (the merge chain continues into SV_merge_final — bcftools filter SUPP>=2); delly/svaba/Manta ARE ported",
@@ -64,6 +65,10 @@
     "Reference-data/setup rule family (upstream setup/* download_* x19, build_b37_ref / build_hg38_ref / build_bwa_index / build_star_index / rsem_star_index etc.) — the README records the concept (reference-data utilities without a mini fixture, not ported); these rule names are not individually listed upstream-side documents — see the README setup note"
   ],
   "not_applicable": [
+    "Genome config split (upstream 360c81d6: workflow/config/genomes/{b37,hg38,mm10,WBcel235,_shared}.yaml + workflow/setup/load_genome_configs.smk + empty setup/rules/{mouse_GRCm38,worm_WBcel235}.smk) — upstream moved from conf/genomes.yaml + conf/softwares_params.yaml to per-genome files; the port intentionally keeps a flat [config] surface, so the refactor does not apply (the conf/genomes.yaml b37 defaults changed to mm10 paths upstream look experimental and were not copied)",
+    "workflow/common/scripts/vcf_functions.py (new in 360c81d6) — a duplicate, unreferenced copy of helpers already defined in merge_caller_vcfs.py at the pin; no rule imports it",
+    "workflow/RNA/scripts/TRUST4.R (new in 360c81d6) — standalone analysis snippet hardcoded to /public/ClinicalExam/... paths, not wired to any rule",
+    ".gitignore '/tmp' entry — upstream development-only ignore, not applicable to the port",
     "sansa-annotation (SV_sansa_*) + svaba svanno — gated on an upstream sansa config absent from the mini test (svanno additionally needs the GTF, empty in the mini test)",
     "telomerecat — marked 'departed' upstream (workflow/WGS/rules/mapping.smk)",
     "WES rules/filtering.smk select_calls / hard_filter_calls / recalibrate_calls / merge_calls — upstream dead chain (the `results/genotyped/all.vcf.gz` input has no producer in the tree), so nothing to port"

@@ -1,4 +1,5 @@
-# Ported verbatim from upstream envs/clindet_vep.yaml.
+# Ported from upstream envs/clindet_vep.yaml; bcftools added for the
+# unpaired FreeBayes sort before vcf2maf (upstream 360c81d6).
 name: clindet_vep
 channels:
   - conda-forge
@@ -6,3 +7,4 @@ channels:
 dependencies:
   - bioconda::vcf2maf=1.6.22
   - bioconda::ensembl-vep=114.2
+  - bcftools>=1.22

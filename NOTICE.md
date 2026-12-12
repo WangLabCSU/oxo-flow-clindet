@@ -2,7 +2,7 @@ oxo-flow-clindet
 Copyright (c) 2026 oxo-flow-community
 
 This pipeline is a port of clindet
-(https://github.com/zyllifeworld/clindet), version 582a9131, authored by
+(https://github.com/zyllifeworld/clindet), version 360c81d6, authored by
 Yuliang (zyllifeworld).
 
 Licensed under the Apache License, Version 2.0 (the "License");

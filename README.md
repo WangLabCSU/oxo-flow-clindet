@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/WangLabCSU/oxo-flow-clindet/actions/workflows/ci.yml/badge.svg)](https://github.com/WangLabCSU/oxo-flow-clindet/actions/workflows/ci.yml)
 
-> ⇄ Official port of [`zyllifeworld/clindet`](https://github.com/zyllifeworld/clindet) @ `582a9131`
+> ⇄ Official port of [`zyllifeworld/clindet`](https://github.com/zyllifeworld/clindet) @ `360c81d6`
 > — same tools, same versions, same commands. Part of the
 > [oxo-flow-community catalog](https://oxo-flow-community.github.io/).
 
@@ -134,6 +134,11 @@ oxo-flow run main.oxoflow --arg run_type=rna -j 8 \
 oxo-flow run main.oxoflow --arg run_type=rna -t cal_exp_RSEM -t kallisto -t salmon -t TRUST4_TBCR
 ```
 
+Alternative splicing is **not ported** (upstream `360c81d6` adds
+`workflow/RNA/rules/splicing.smk`; see [Upstream pin notes](#upstream-pin-notes-360c81d6-2026-12-12)).
+The RNA path is a draft: only the default fusion/expression stages are
+covered; no splicing rule or reference is shipped.
+
 ## Non-human genomes (config parity)
 
 Upstream ships `workflow/config/conf/genomes.yaml` entries for worm
@@ -226,9 +231,34 @@ does not ship non-human references.
 ## Source
 
 Ported from **[zyllifeworld/clindet](https://github.com/zyllifeworld/clindet)**,
-version `582a9131` (MIT). Created 2026-08-15; this workflow **may lag
+version `360c81d6` (MIT). Created 2026-08-15; this workflow **may lag
 upstream releases**. Attribution in `NOTICE.md`; upstream license in
 `LICENSE.upstream`.
+
+### Upstream pin notes (`360c81d6`, 2026-12-12)
+
+This refresh moves the pin from `582a9131` to `360c81d6` (one upstream
+commit, 31 files). Mirrored:
+
+- the FreeBayes VCF sort before vcf2maf in the unpaired WES tail
+  (`vcf2maf_unpaired_freebayes`; `bcftools` added to the VEP env so the
+  sort is available);
+- pin/metadata/README/NOTICE updates.
+
+Explicitly excluded (see the per-rule list below):
+
+- **RNA alternative splicing** (`workflow/RNA/rules/splicing.smk`:
+  STAR splice map, Salmon splicing quant, strandness/read-length
+  detection, rMATS/MAJIQ/SUPPA2/SplAdder) plus the RNA single-end/layout
+  refactor and helper scripts/env — MAJIQ needs an academic license and a
+  custom image; the other callers need splicing references not in the mini
+  fixture; live RNA testing is out of scope. The RNA path stays **draft**.
+- **WGS sentieon additions** (paired PON build + unpaired TNscope) —
+  sentieon is licensed commercial software, already excluded.
+- **Genome config split** (per-genome YAML + `load_genome_configs.smk`) —
+  the port intentionally keeps a flat `[config]` surface.
+
+No default WES/WGS behavior changed beyond the FreeBayes sort.
 
 #
 ## Not ported (per-rule, upstream family list)
@@ -237,7 +267,18 @@ upstream releases**. Attribution in `NOTICE.md`; upstream license in
 - **BIC-seq2** (`workflow/WES/rules/rtm/paired/CNV/bicseq2.smk`/`workflow/WGS/rules/rtm/paired/CNV/bicseq.smk`): `bicseq`, `bicseq2_norm`, `bicseq2_samtools_normal`, `bicseq2_samtools_tumor`, `bicseq2_seg`
 - **esvee** (`workflow/WGS/rules/rtm/paired/SV/esvee.smk`): `esvee_prep`
 - **lumpy** (`workflow/WGS/rules/rtm/paired/SV/lumpy.smk`): `extract_lumpy_evidence`, `lumpy_call_paired`, `lumpy_svtyper_paired`
-- **sentieon (WGS paired)** (`workflow/WGS/rules/rtm/paired/SNV/sentieon.smk`): `call_variants_sentieon`, `filter_sentieon`
+- **sentieon (WGS)** (`workflow/WGS/rules/rtm/paired/SNV/sentieon.smk`,
+  `workflow/WGS/rules/rtm/unpaired/SNV/sentieon.smk`): `call_variants_sentieon`,
+  `filter_sentieon`, `sentieon_pon_call_normal`, `sentieon_build_pon`,
+  `call_variants_sentieon_unpaired`, `filter_sentieon_tumor_only` (licensed
+  commercial tool; the PON/unpaired rules are new in `360c81d6`)
+- **alternative splicing** (`workflow/RNA/rules/splicing.smk`):
+  `STAR_splice_map`, `splicing_salmon_quant`, `splicing_detect_strandness`,
+  `splicing_read_length`, `splicing_rmats`, `splicing_majiq_ini`,
+  `splicing_majiq_build`, `splicing_majiq_psi`, `splicing_voila_modulize`,
+  `splicing_voila_tsv`, `splicing_suppa2_events`, `splicing_suppa2_tpm`,
+  `splicing_suppa2`, `splicing_spladder` (MAJIQ license + custom
+  containers/references; not in the mini fixture; RNA stays draft)
 - **lancet2** (`workflow/WES/rules/rtm/paired/SNV/Lancet2.smk`): `lancet2_somatic_call`
 - **moalmanac + split_maf_snp_indel** (`workflow/common/rules/case_report.smk`): `moalmanac_annotation`, `split_maf_snp_indel`
 - **orange / bamMetrics (WGS report)** (`workflow/WGS/rules/report/orange.smk`): `bamMetrics_tumor`, `orange`
