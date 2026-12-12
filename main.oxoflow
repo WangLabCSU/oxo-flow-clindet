@@ -1,4 +1,4 @@
-# oxo-flow port of clindet (zyllifeworld/clindet @ 582a9131)
+# oxo-flow port of clindet (zyllifeworld/clindet @ 360c81d6)
 # Single entry file mirroring the upstream Snakefile: `run_type` selects
 # wes / wgs / rna (upstream's VALID_RUN_TYPES minus the reference-building
 # utilities build_b37/build_hg38/pull_zenodo, documented below), and

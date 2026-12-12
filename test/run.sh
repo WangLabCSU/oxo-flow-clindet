@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acceptance test for the oxo-flow-clindet port (zyllifeworld/clindet @ 582a9131).
+# Acceptance test for the oxo-flow-clindet port (zyllifeworld/clindet @ 360c81d6).
 # Single-entry workflow (upstream Snakefile form): run_type selects
 # wes / wgs / rna; paired vs unpaired WES derives from the sample sheet
 # (wildcard.control), so each run type validates + dry-runs here.
