@@ -75,7 +75,11 @@ input = {
     R2 = "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R2.fastq.gz"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{pair_id}-T.sorted.bam" ]
-resources = { threads = 30 }
+# upstream mapping.smk declares threads: 30; the port clamps the declared
+# demand to 24 so the rule fits the bench resource budget (--max-threads 24
+# / 8-core host). bwa mem output is invariant to -t, so results are
+# unchanged; the smaller demand only affects scheduling.
+resources = { threads = 24 }
 description = "bwa mem -MR + fixmate + sort for tumor (upstream map_reads)"
 shell = """[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
 bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
@@ -91,7 +95,8 @@ input = {
     R2 = "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-NC_R2.fastq.gz"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{pair_id}-NC.sorted.bam" ]
-resources = { threads = 30 }
+# threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
+resources = { threads = 24 }
 description = "bwa mem -MR + fixmate + sort for normal (upstream map_reads)"
 shell = """[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
 bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_NC\\tPL:Illumia\\tSM:{pair_id}_NC\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
