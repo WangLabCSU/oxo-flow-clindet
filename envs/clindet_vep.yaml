@@ -1,5 +1,11 @@
 # Ported from upstream envs/clindet_vep.yaml; bcftools added for the
 # unpaired FreeBayes sort before vcf2maf (upstream 360c81d6).
+# Era/compatibility pins (bcftools>=1.22 is unsatisfiable here):
+# ensembl-vep 114.2 -> perl-bio-db-hts 3.01 caps htslib <1.22, so the
+# FreeBayes-sort bcftools is pinned to 1.21 with the matching htslib.
+# perl-bioperl 1.7.8 -> perl-bio-samtools 1.43; builds 5/6 require
+# samtools 0.1.x (openssl 1.1.1), which conflicts with htslib's openssl 3,
+# so pin the statically linked build 4 (no samtools runtime dependency).
 name: clindet_vep
 channels:
   - conda-forge
@@ -7,4 +13,6 @@ channels:
 dependencies:
   - bioconda::vcf2maf=1.6.22
   - bioconda::ensembl-vep=114.2
-  - bcftools>=1.22
+  - bcftools=1.21
+  - htslib=1.21
+  - perl-bio-samtools=1.43=pl5321he4a0461_4
