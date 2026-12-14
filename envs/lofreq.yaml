@@ -1,0 +1,10 @@
+# LoFreq — conda port of the default-path singularity image
+# lofreq:broken---2.5.1--py38h1bd3507_2. The image tag is mislabelled: its
+# conda-meta is lofreq-2.1.5-py38h1bd3507_2 (bioconda ships no lofreq 2.5.1),
+# so pin the 2.1.5 the image actually contains.
+name: lofreq
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - lofreq=2.1.5

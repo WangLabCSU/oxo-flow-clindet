@@ -59,9 +59,13 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
 - **Tools**: conda envs in `envs/` (pinned: varscan 2.4.6, vcf2maf 1.6.22,
   ensembl-vep 114.2, libboost 1.85.0, strelka 2.9.7 — the 2.9.10 conda
   build's strelka2 binary segfaults in the loader on glibc 2.39, see
-  `envs/strelka.yaml`) plus pinned Singularity/Docker images
-  for GATK 4.6.2.0, VarDict 1.8.3, MuSE 2.1.2 and CaVEMan 1.15.3 (see the
-  `[rules.environment]` entries).
+  `envs/strelka.yaml`; default-path GATK 4.6.2.0, VarDict 1.8.3,
+  MuSE 2.1.2, LoFreq 2.1.5 and FreeBayes 1.3.9 in `envs/gatk4.yaml`,
+  `envs/vardict.yaml`, `envs/muse.yaml`, `envs/lofreq.yaml` and
+  `envs/freebayes.yaml`). CaVEMan 1.15.3 has no bioconda/conda-forge
+  package and stays on its pinned Singularity/Docker image (`CM_call`,
+  `CM_flag`); off-path WGS/RNA/BQSR rules keep their pinned images (see
+  the `[rules.environment]` entries).
 
 ## Usage
 
@@ -164,18 +168,19 @@ does not ship non-human references.
 | fastp (T/N) | `fastp_tumor_sample` / `fastp_normal_sample` | fastp | identical flags (`-w 8 -Q -c -L`) |
 | bam flagstat (T/N) | `bam_flagstat_tumor` / `bam_flagstat_normal` | samtools | identical command |
 | map_reads (T/N) | `map_reads_tumor` / `map_reads_normal` | bwa >=0.7.18, samtools | `bwa mem -MR` + `fixmate` + `sort` |
-| mark_duplicates (T/N) | `mark_duplicates_tumor` / `mark_duplicates_normal` | gatk4 4.6.2.0 (container) | `MarkDuplicates --CREATE_INDEX true`, `VALIDATION_STRINGENCY SILENT` |
+| mark_duplicates (T/N) | `mark_duplicates_tumor` / `mark_duplicates_normal` | gatk4 4.6.2.0 (envs/gatk4.yaml) | `MarkDuplicates --CREATE_INDEX true`, `VALIDATION_STRINGENCY SILENT` |
 | recal_link (T/N) | `recal_link_tumor` / `recal_link_normal` | ln -s | `when = "!config.recal_bqsr"` (upstream mini-test default `recal_BQSR: False`) |
 | recalibrate_base_qualities (T/N) | `recalibrate_base_qualities_tumor` / `recalibrate_base_qualities_normal` | gatk4 (container) | `BaseRecalibrator --use-original-qualities`, known-sites = upstream varanno KNOWN_SITES1/2; `when = "config.recal_bqsr"` |
 | apply_base_quality_recalibration (T/N) | `apply_base_quality_recalibration_tumor` / `apply_base_quality_recalibration_normal` | gatk4 (container) | `ApplyBQSR -use-original-qualities` + `samtools index`; `when = "config.recal_bqsr"` |
-| bed_to_interval_list | `bed_to_interval_list` | gatk4 (container) | `BedToIntervalList --SORT true` |
-| picard_collect_wes (T/N) | `picard_collect_wes_tumor` / `picard_collect_wes_normal` | gatk4 (container) | `CollectHsMetrics` |
-| call_variants_HaplotypeCaller | `call_variants_HaplotypeCaller` | gatk4 (container) | identical `-A` annotation flags |
-| vardict_paired_mode | `vardict_paired_mode` | vardict-java 1.8.3 (container) | `vardict-java` + `testsomatic.R` + `var2vcf_paired.pl` |
+| bed_to_interval_list | `bed_to_interval_list` | gatk4 (envs/gatk4.yaml) | `BedToIntervalList --SORT true` |
+| picard_collect_wes (T/N) | `picard_collect_wes_tumor` / `picard_collect_wes_normal` | gatk4 (envs/gatk4.yaml) | `CollectHsMetrics` |
+| call_variants_HaplotypeCaller | `call_variants_HaplotypeCaller` | gatk4 (envs/gatk4.yaml) | identical `-A` annotation flags |
+| vardict_paired_mode | `vardict_paired_mode` | vardict-java 1.8.3 (envs/vardict.yaml) | `vardict-java` + `testsomatic.R` + `var2vcf_paired.pl` |
 | vardict_filter_somatic | `vardict_filter_somatic` | bcftools >=1.22 | StrongSomatic/LikelySomatic + `SSF <= 0.05` |
 | varscan2 mpileup/call/processSomatic/filter | `varscan2_mpileup` … `merge_somatic` | varscan 2.4.6, samtools, bcftools | `--strand-filter 1`, `--output-vcf 1`, concat chain |
-| muse_call / muse_sump | `muse_call` / `muse_sump` | muse 2.1.2 (container) | `sump -E -n {threads} -D {dbsnp_gz}` |
-| mutect2 chain | `M2_ST`/`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter` | gatk4 (container) | `-pon` only when `wes_pon` set (upstream hg38_chr21 has none) |
+| muse_call / muse_sump | `muse_call` / `muse_sump` | muse 2.1.2 (envs/muse.yaml) | `sump -E -n {threads} -D {dbsnp_gz}` |
+| mutect2 chain | `M2_ST`/`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter` | gatk4 (envs/gatk4.yaml) | `-pon` only when `wes_pon` set (upstream hg38_chr21 has none) |
+| unpaired WES callers | `unpaired_mutect2_call` / `M2_filter_unpaired` / `unpaired_call_variants_HaplotypeCaller` / `mark_duplicates_tumor_unpaired` / `unpaired_vardict_single_mode` / `lofreq_somatic_unpaired` / `unpaired_freebayes` | gatk4 4.6.2.0, vardict-java 1.8.3, lofreq 2.1.5, freebayes 1.3.9 (envs/*.yaml) | tumor-only WES branch; caller flags identical to the paired rules |
 | call_config_strelka | `call_config_strelka` | manta | `configManta.py --exome --callRegions` |
 | call_strelka_manta_germline | `call_strelka_manta_germline` | strelka2, manta | `configureStrelkaGermlineWorkflow` + `runWorkflow.py` |
 | merge_strelka_manta | `merge_strelka_manta` | bcftools | upstream `{params.indel}` bug fixed (single concat+sort) |

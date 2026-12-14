@@ -117,7 +117,7 @@ output = {
 description = "gatk MarkDuplicates on tumor (upstream default branch)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "mark_duplicates_normal"
@@ -131,7 +131,7 @@ output = {
 description = "gatk MarkDuplicates on normal (upstream default branch)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # ----------------------------------------------------- recal link (off) ----
 # recal_BQSR = False in the upstream mini-test config: dedup BAM is symlinked
@@ -256,7 +256,7 @@ description = "gatk BedToIntervalList for CollectHsMetrics (WES only — WGS run
 when = "config.run_type == 'wes' && wildcard.control != ''"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk BedToIntervalList --INPUT {input.bed} --SEQUENCE_DICTIONARY {input.dict} --SORT true --OUTPUT {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "picard_collect_wes_tumor"
@@ -270,7 +270,7 @@ description = "gatk CollectHsMetrics on tumor (upstream picard_collect_wes; WES 
 when = "config.run_type == 'wes' && wildcard.control != ''"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "picard_collect_wes_normal"
@@ -284,4 +284,4 @@ description = "gatk CollectHsMetrics on normal (upstream picard_collect_wes; WES
 when = "config.run_type == 'wes' && wildcard.control != ''"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"

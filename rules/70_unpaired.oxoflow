@@ -87,7 +87,7 @@ output = {
 description = "gatk MarkDuplicates on unpaired tumor (upstream default branch)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # ----------------------------------------------------- recal link / BQSR ----
 [[rules]]
@@ -158,7 +158,7 @@ resources = { threads = 10 }
 description = "gatk Mutect2 tumor-only (-pon only when a PON is configured; upstream hardcodes -pon WES_PON which is empty in the mini config)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {input.germ_vcf} --intervals {input.bed}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "M2_filter_unpaired"
@@ -172,7 +172,7 @@ resources = { threads = 10 }
 description = "gatk FilterMutectCalls (upstream M2_filter_unpaired)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # ------------------------------------------------------- HaplotypeCaller ----
 [[rules]]
@@ -188,7 +188,7 @@ resources = { threads = 10 }
 description = "gatk HaplotypeCaller single-sample (upstream unpaired_call_variants_HaplotypeCaller)"
 shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -O {output[0]} --intervals {input.bed} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # ------------------------------------------------------- Strelka + Manta ----
 [[rules]]
@@ -327,7 +327,7 @@ resources = { threads = 10 }
 description = "vardict-java single mode + teststrandbias.R + var2vcf_valid.pl (upstream unpaired_vardict_single_mode, WES)"
 shell = """vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}_T' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}_T' -E > {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/vardict-java%3A1.8.3--hdfd78af_0"
+conda = "envs/vardict.yaml"
 
 [[rules]]
 name = "unpaired_filter_vardict"
@@ -353,7 +353,7 @@ resources = { threads = 10 }
 description = "lofreq call-parallel tumor-only (upstream lofreq_somatic_unpaired; rm -f first — lofreq refuses to overwrite on resume)"
 shell = """rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.reference} -l {input.regions} -o {output[0]} {input.Tum} -s"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/lofreq:broken---2.5.1--py38h1bd3507_2"
+conda = "envs/lofreq.yaml"
 
 [[rules]]
 name = "unpair_lofreq_filter"
@@ -383,7 +383,7 @@ resources = { threads = 10 }
 description = "freebayes pooled-continuous tumor-only (upstream unpaired_freebayes, WES)"
 shell = """freebayes -f {input.ref} -t {input.regions} --min-coverage 10 -C 3 --pooled-continuous {input.bam} > {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/freebayes%3A1.3.9--hbefcdb2_3"
+conda = "envs/freebayes.yaml"
 
 # --------------------------------------------------- VCF merge (upstream) ----
 [[rules]]
