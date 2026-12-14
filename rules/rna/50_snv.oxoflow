@@ -140,8 +140,12 @@ output = [
 ]
 resources = { threads = 10 }
 description = "Manta indel candidates on the RNA bam (upstream unpaired_call_config_strelka; upstream plain gzip -k fixed to bgzip+tabix; the Manta directory() output collapses to the vcf.gz file)"
-shell = """[ ! -f {input.bed}.gz ] && bgzip -k {input.bed} -o {input.bed}.gz
-[ ! -f {input.bed}.gz.tbi ] && tabix {input.bed}.gz
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+    rm -f {input.bed}.gz {input.bed}.gz.tbi
+    bgzip -kc {input.bed} > {input.bed}.gz
+    tabix {input.bed}.gz
+fi
 configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[0]}"""
@@ -163,8 +167,12 @@ output = [
 ]
 resources = { threads = 8 }
 description = "Strelka2 germline workflow on the RNA bam, Manta-driven (upstream unpaired_call_strelka_manta — RNA has no normal, so the germline workflow runs on the tumor bam alone)"
-shell = """[ ! -f {input.bed}.gz ] && bgzip -k {input.bed} -o {input.bed}.gz
-[ ! -f {input.bed}.gz.tbi ] && tabix {input.bed}.gz
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+    rm -f {input.bed}.gz {input.bed}.gz.tbi
+    bgzip -kc {input.bed} > {input.bed}.gz
+    tabix {input.bed}.gz
+fi
 configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.bed}.gz
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""

@@ -20,9 +20,10 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/logs/strelka/paired/{pair_id}/{pair_id}-Manta.log"
 ]
 description = "configManta.py tumor/normal SV + indel candidates (upstream call_config_strelka) # -g 4: upstream relies on runWorkflow's node-memory auto-estimate, which under-reports on small boxes and dies at mergeLocusGraph (mergeMemMb=4096 > budget)"
-shell = """if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
     rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -k {input.bed} -o {input.bed}.gz
+    bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
 configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
@@ -47,9 +48,10 @@ output = [
 ]
 resources = { threads = 8 }
 description = "configureStrelkaGermlineWorkflow on normal (upstream call_strelka_manta_germline)"
-shell = """if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
     rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -k {input.bed} -o {input.bed}.gz
+    bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
 configureStrelkaGermlineWorkflow.py --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta --callRegions {input.bed}.gz
@@ -91,9 +93,10 @@ output = [
 ]
 resources = { threads = 8 }
 description = "configureStrelkaSomaticWorkflow with Manta candidates (upstream call_strelka_somatic_manta)"
-shell = """if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
     rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -k {input.bed} -o {input.bed}.gz
+    bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
 configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta --callRegions {input.bed}.gz
