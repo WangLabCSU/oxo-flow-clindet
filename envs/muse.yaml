@@ -1,0 +1,8 @@
+# MuSE 2.1.2 — conda port of the default-path singularity image
+# muse:2.1.2--h3b3e331_3 (provides bin/MuSE, found on PATH by the rule shell).
+name: muse
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - muse=2.1.2

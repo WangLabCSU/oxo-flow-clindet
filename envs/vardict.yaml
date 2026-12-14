@@ -1,0 +1,11 @@
+# VarDictJava 1.8.3 — conda port of the default-path singularity image
+# vardict-java:1.8.3--hdfd78af_0. The package ships the vardict-java driver
+# plus the teststrandbias.R / testsomatic.R / var2vcf_*.pl helpers. Pin the
+# Java 17 era rather than letting today's solve jump to openjdk 27.
+name: vardict
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - vardict-java=1.8.3
+  - openjdk=17
