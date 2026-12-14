@@ -65,7 +65,10 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
   `envs/freebayes.yaml`). CaVEMan 1.15.3 has no bioconda/conda-forge
   package and stays on its pinned Singularity/Docker image (`CM_call`,
   `CM_flag`); off-path WGS/RNA/BQSR rules keep their pinned images (see
-  the `[rules.environment]` entries).
+  the `[rules.environment]` entries). On hosts with neither docker nor
+  singularity (e.g. the live-test bench), pass `--arg skip_caveman=true`
+  to drop the CaVEMan branch (see "Skipping CaVEMan" below); the default
+  `skip_caveman = false` keeps the upstream CaVEMan path on.
 
 ## Usage
 
@@ -106,6 +109,19 @@ The samplesheet (`samplesheet.csv`) holds one row per pair:
 `pair_id,experiment,control,experiment_type` — leave `control` empty for a
 tumor-only pair. Requires oxo-flow ≥ 0.16.0 (wildcard-scoped `when`
 predicates, `wildcard.<key>`, landed in v0.16.0 — Traitome/oxo-flow PR #187).
+
+### Skipping CaVEMan (skip_caveman)
+
+`cgpcavemanwrapper:1.15.3` has no bioconda/conda-forge package and is
+distributed only as a Docker/Singularity image. Hosts without either
+runtime (e.g. the live-test bench) can set `skip_caveman = true` (in
+`[config]` or via `--arg skip_caveman=true`). The CaVEMan rules
+(`CM_cnv`, `CM_call`, `CM_flag`, `CM_germ_flag`) and their downstream
+consumers (`vcf_norm_germline_caveman`, `vcf2maf_germ_caveman`) are then
+skipped, and `merge_paired_germ_maf_no_caveman` produces the same
+germline merge output from Strelka2+Manta only. The default
+`skip_caveman = false` leaves the upstream CaVEMan path, rules and
+outputs unchanged.
 
 ### Limitation: tumor FASTQ paths are shared across pairs
 
@@ -185,16 +201,16 @@ does not ship non-human references.
 | call_strelka_manta_germline | `call_strelka_manta_germline` | strelka2, manta | `configureStrelkaGermlineWorkflow` + `runWorkflow.py` |
 | merge_strelka_manta | `merge_strelka_manta` | bcftools | upstream `{params.indel}` bug fixed (single concat+sort) |
 | strelka somatic (via manta) | `call_strelka_somatic_manta` + `merge_strelka_somatic_manta` | strelka2, manta, bcftools | same pipeline on somatic config |
-| CM_cnv | `CM_cnv` | touch | empty tumour/normal CNV beds (upstream default) |
-| CM_call / CM_flag | `CM_call` / `CM_flag` | caveman 1.15.3 (container) | `-td 2 -nd 2 -seqType WGS -no-flagging`, flag with `-umv .`; `-ignore-file` fed a one-region bed on a contig absent from the reference (upstream passes `""`, which caveman 1.15.3 rejects — same "no ignore regions" semantics); flagger gets real `-c`/`-v` configs from `test/fixtures/flag` (GRCh38 params verbatim, bed-based flags dropped — no chr21 flag data) plus empty `-b`/`-ab` dirs and `-t genomic` (upstream's `""`/`""`/`"genome"` are rejected by cgpFlagCaVEMan 1.15.3) |
-| CM_germ_flag | `CM_germ_flag` | bcftools | `-e 'DP<=30' -s LowDP --mode x` |
-| vcf_norm (per caller) | `vcf_norm_{Mutect2,vardict,varscan2,muse,HaplotypeCaller,germline_strelkamanta,germline_caveman}` | bcftools >=1.22 | verbatim per-caller FILTER rules incl. vardict contig-header branch |
+| CM_cnv | `CM_cnv` | touch | empty tumour/normal CNV beds (upstream default); `when` gated on `!config.skip_caveman` |
+| CM_call / CM_flag | `CM_call` / `CM_flag` | caveman 1.15.3 (container) | `-td 2 -nd 2 -seqType WGS -no-flagging`, flag with `-umv .`; `-ignore-file` fed a one-region bed on a contig absent from the reference (upstream passes `""`, which caveman 1.15.3 rejects — same "no ignore regions" semantics); flagger gets real `-c`/`-v` configs from `test/fixtures/flag` (GRCh38 params verbatim, bed-based flags dropped — no chr21 flag data) plus empty `-b`/`-ab` dirs and `-t genomic` (upstream's `""`/`""`/`"genome"` are rejected by cgpFlagCaVEMan 1.15.3); `when` gated on `!config.skip_caveman` |
+| CM_germ_flag | `CM_germ_flag` | bcftools | `-e 'DP<=30' -s LowDP --mode x`; `when` gated on `!config.skip_caveman` |
+| vcf_norm (per caller) | `vcf_norm_{Mutect2,vardict,varscan2,muse,HaplotypeCaller,germline_strelkamanta,germline_caveman}` | bcftools >=1.22 | verbatim per-caller FILTER rules incl. vardict contig-header branch (caveman rule gated on `!config.skip_caveman`) |
 | loop_vcf2maf_paired | `vcf2maf_{Mutect2,vardict,varscan2,muse,HaplotypeCaller}` | vcf2maf 1.6.22, ensembl-vep 114.2 | verbatim tumor/normal IDs per `get_vcf_name`; gated on `vep_cache_ready` |
-| loop_vcf2maf_germ_paired | `vcf2maf_germ_strelkamanta` / `vcf2maf_germ_caveman` | vcf2maf 1.6.22 | TUMOUR/NORMAL for CaVEMan; gated on `vep_cache_ready` |
+| loop_vcf2maf_germ_paired | `vcf2maf_germ_strelkamanta` / `vcf2maf_germ_caveman` | vcf2maf 1.6.22 | TUMOUR/NORMAL for CaVEMan; gated on `vep_cache_ready` (`vcf2maf_germ_caveman` additionally on `!config.skip_caveman`) |
 | unpaired WES vcf2maf tail (freebayes) | `vcf2maf_unpaired_freebayes` | vcf2maf 1.6.22, bcftools | FreeBayes VCF sorted with `bcftools sort` before vcf2maf (upstream `360c81d6`; `bcftools` added to the VEP env) |
 | merge_loop (somatic) | `merge_paired_maf` | merge_maf.R (verbatim) | driven via scripts/smk.R shim |
 | merge_paired_vcf | `merge_paired_vcf` | merge_caller_vcfs.py (verbatim) + pysam | driven via scripts/smk.py shim; upstream mini-test default stage `call_mut_vcf` |
-| merge_loop_germline | `merge_paired_germ_maf` | merge_maf.R (verbatim) | |
+| merge_loop_germline | `merge_paired_germ_maf` | merge_maf.R (verbatim) | `skip_caveman = true` uses companion `merge_paired_germ_maf_no_caveman` (same output; Strelka2+Manta MAF only) |
 | make_region_bed_list + flag_mutation_pairead_maf | `make_region_bed_list` + `flag_mutation_pairead_maf` | flag_mutation_maf.R (verbatim) | empty bed_list = header-only TSV |
 | run_cancer_report | `run_cancer_report` | R >=4.4 (knitr, gpgr via post-deploy) | only MAF/panel/Rmd params; CNV/QC params unset (NULL) as in upstream default path |
 | combined_multiqc | `prep_multiqc_data` + `combined_multiqc_prep_multiqc_data` + `combined_multiqc` | multiqc | conpair/purple inputs out of scope |

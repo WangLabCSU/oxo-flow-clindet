@@ -106,7 +106,7 @@ conda = "envs/clindet.yaml"
 # -------------------------------------------------- germline: caveman ----
 [[rules]]
 name = "vcf_norm_germline_caveman"
-when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
+when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/caveman.vcf",
     "{config.reference}"

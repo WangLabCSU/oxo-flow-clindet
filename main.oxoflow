@@ -66,6 +66,12 @@ known_sites2 = "test/fixtures/refs/annotations/known_sites2.mini.vcf.gz"
 # Caller lists (upstream run_params)
 somatic_caller_list = ["HaplotypeCaller", "vardict", "varscan2", "muse", "Mutect2"]
 germ_caller_list = ["strelkamanta", "caveman"]
+# CaVEMan skip gate (default off, matching upstream): cgpcavemanwrapper
+# 1.15.3 has no bioconda/conda-forge package and needs docker/singularity;
+# hosts without those runtimes (the live-test bench) can pass
+# skip_caveman = true to drop the CM_* rules and their downstream
+# vcf_norm/vcf2maf/merge consumers from the DAG.
+skip_caveman = false
 # Tumor-only callers (upstream run_params.tumor_only_caller; upstream default
 # is [sage] — needs the custom hmftools container, so the port defaults to
 # the seven portable callers, see rules/70_unpaired.oxoflow)

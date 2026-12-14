@@ -43,7 +43,21 @@ expand_inputs = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id}/merge/{pair_id}.maf" ]
 description = "merge germline per-caller MAFs (upstream merge_paired_germ_maf + merge_maf.R)"
-when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
+when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && !config.skip_caveman"
+shell = """Rscript scripts/smk.R --script scripts/merge_maf.R --input maf1 {input} --param dir {config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id} --output maf {output[0]}"""
+[rules.environment]
+conda = "envs/clindet.yaml"
+
+# CaVEMan-skipped companion: same output path with a complementary when-gate,
+# merging only the kept germline caller(s) (germ_caller_list without caveman).
+[[rules]]
+name = "merge_paired_germ_maf_no_caveman"
+expand_inputs = [
+    { pattern = "{config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id}/strelkamanta.vcf.maf", variables = {} }
+]
+output = [ "{config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id}/merge/{pair_id}.maf" ]
+description = "merge germline per-caller MAFs without CaVEMan (skip_caveman = true companion; upstream has no skip flag)"
+when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && config.skip_caveman"
 shell = """Rscript scripts/smk.R --script scripts/merge_maf.R --input maf1 {input} --param dir {config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id} --output maf {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
