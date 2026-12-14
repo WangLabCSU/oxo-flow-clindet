@@ -54,7 +54,8 @@ output = [
 ]
 resources = { threads = 10, memory = "3000M" }
 description = "STAR 1-pass alignment + splice-junction filter (upstream STAR_1_pass; builds the STAR index inline if missing)"
-shell = """# Rebuild unconditionally: the rule only re-runs when its declared
+shell = """set -euo pipefail
+# Rebuild unconditionally: the rule only re-runs when its declared
 # inputs change (reads/ref/gtf), and a stale index from a previous
 # reference silently poisons every downstream STAR rule (live: the
 # single-contig index survived the two-contig reference swap and
@@ -89,7 +90,8 @@ output = {
 }
 resources = { threads = 10, memory = "3000M" }
 description = "STAR 2nd pass with chimera options for arriba + samtools sort/index (upstream STAR_arriba_map)"
-shell = """STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/ --outReadsUnmapped Fastx --sjdbFileChrStartEnd {input.sj_filt} --sjdbGTFfile {config.rna_gtf} --outFilterMultimapNmax 50 --peOverlapNbasesMin 10 --alignSplicedMateMapLminOverLmate 0.5 --alignSJstitchMismatchNmax 5 -1 5 5 --chimSegmentMin 10 --chimOutType WithinBAM HardClip --chimJunctionOverhangMin 10 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --chimSegmentReadGapMax 3 --chimMultimapNmax 50 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
+shell = """set -euo pipefail
+STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/ --outReadsUnmapped Fastx --sjdbFileChrStartEnd {input.sj_filt} --sjdbGTFfile {config.rna_gtf} --outFilterMultimapNmax 50 --peOverlapNbasesMin 10 --alignSplicedMateMapLminOverLmate 0.5 --alignSJstitchMismatchNmax 5 -1 5 5 --chimSegmentMin 10 --chimOutType WithinBAM HardClip --chimJunctionOverhangMin 10 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --chimSegmentReadGapMax 3 --chimMultimapNmax 50 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
 samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/Aligned.out.bam
 samtools index {output.bam}
 mv {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/Unmapped.out.mate1 {output.um_fq1}

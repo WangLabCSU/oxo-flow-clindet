@@ -35,7 +35,8 @@ output = [
 ]
 resources = { threads = 20 }
 description = "configManta.py whole-genome tumor/normal (upstream WGS call_config_strelka — no --exome/--callRegions, emits somaticSV)"
-shell = """configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --referenceFasta {input.ref}
+shell = """set -euo pipefail
+configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""
 [rules.environment]
@@ -57,7 +58,8 @@ output = [
 ]
 resources = { threads = 8 }
 description = "configureStrelkaGermlineWorkflow on BOTH bams (upstream WGS call_strelka_manta — the WES branch takes the normal only)"
-shell = """configureStrelkaGermlineWorkflow.py --bam {input.Tum} --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
+shell = """set -euo pipefail
+configureStrelkaGermlineWorkflow.py --bam {input.Tum} --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -92,7 +94,8 @@ output = [
 ]
 resources = { threads = 8 }
 description = "configureStrelkaSomaticWorkflow whole-genome (upstream WGS call_strelka_somatic_manta — no --callRegions)"
-shell = """configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
+shell = """set -euo pipefail
+configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""
 [rules.environment]

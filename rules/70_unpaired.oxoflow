@@ -204,9 +204,10 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/{pair_id}-Manta.log"
 ]
 description = "configManta.py tumor-only + runWorkflow (upstream unpaired_call_config_strelka; same bgzip/tabix + -m local hardening as the paired port)"
-shell = """if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
     rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -k {input.bed} -o {input.bed}.gz
+    bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
 configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
@@ -230,9 +231,10 @@ output = [
 ]
 resources = { threads = 8 }
 description = "configureStrelkaGermlineWorkflow on tumor-only (upstream unpaired_call_strelka_manta)"
-shell = """if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
+shell = """set -euo pipefail
+if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
     rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -k {input.bed} -o {input.bed}.gz
+    bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
 configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka --callRegions {input.bed}.gz
