@@ -162,6 +162,8 @@ if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -n
     bgzip -kc {input.bed} > {input.bed}.gz
     tabix {input.bed}.gz
 fi
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta
 configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[0]}"""
@@ -189,6 +191,8 @@ if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -n
     bgzip -kc {input.bed} > {input.bed}.gz
     tabix {input.bed}.gz
 fi
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka
 configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.bed}.gz
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
