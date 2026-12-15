@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OXO=${OXO:-oxo-flow}
+TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/clindet-rna-test.XXXXXX")
+trap 'rm -rf "$TMP_ROOT"' EXIT
 
 # The upstream mini-test default stages (arriba + call_mut) as rule targets:
 # the RSEM/kallisto/salmon/TRUST4 quant rules and isofox are NOT in the
@@ -26,9 +28,9 @@ echo "==> lint (warnings are acceptable, errors are not)"
 "$OXO" lint main.oxoflow
 
 echo "==> dry-run with the upstream default stages"
-"$OXO" dry-run main.oxoflow --arg run_type=rna "${TARGETS[@]}" > /tmp/oxo-dryrun-rna-$$.txt 2>&1
+"$OXO" dry-run main.oxoflow --arg run_type=rna "${TARGETS[@]}" > "$TMP_ROOT/dryrun-rna.txt" 2>&1
 # Same headline-tolerance as run.sh: old engines say "would execute",
 # new ones say "would run:".
-grep -qE "would (execute|run:)" /tmp/oxo-dryrun-rna-$$.txt
+grep -qE "would (execute|run:)" "$TMP_ROOT/dryrun-rna.txt"
 
 echo "PASS"

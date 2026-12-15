@@ -160,7 +160,8 @@ output = {
 resources = { threads = 8 }
 description = "ExomeDepth somatic CNV call (upstream CNA_exomedepth + ExomeDepth.R)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """if [ "{config.exomedepth_use_target_bed}" = "true" ]; then UB=TRUE; else UB=FALSE; fi
+shell = """set -euo pipefail
+if [ "{config.exomedepth_use_target_bed}" = "true" ]; then UB=TRUE; else UB=FALSE; fi
 Rscript scripts/smk.R --script scripts/exomedepth.R --input Tum {input.Tum} --input NC {input.NC} --input bed {input.bed} --input ref {input.ref} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/exomedepth/{pair_id} --param sample_index {pair_id} --param use_target_bed $UB --output rds {output.rds} --output tsv {output.tsv} --wildcard genome_version {config.genome_version} --threads {threads}"""
 [rules.environment]
 conda = "envs/clindet.yaml"

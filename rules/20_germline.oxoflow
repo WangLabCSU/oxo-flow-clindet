@@ -69,9 +69,11 @@ when = "config.run_type == 'wes' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
 description = "merge Strelka2 germline variants + rename TUMOR/NORMAL sample ids"
-shell = """bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
+shell = """set -euo pipefail
+bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
 sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}"""
+sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_manta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -114,9 +116,11 @@ input = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/strelkasomaticmanta.vcf" ]
 description = "merge Strelka2 somatic snvs+indels (upstream merge_strelka_somatic_manta)"
-shell = """bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
+shell = """set -euo pipefail
+bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
 sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}"""
+sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_somatic_manta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

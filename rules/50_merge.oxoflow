@@ -69,7 +69,8 @@ when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type
 input = []
 output = [ "{config.output_dir}/{config.genome_version}/results/bed_list.tsv" ]
 description = "write BED track list for mutation flagging (upstream make_region_bed_list; annotate_beds config -> name/path TSV)"
-shell = """if [ -s "{config.annotate_beds_file}" ]; then
+shell = """set -euo pipefail
+if [ -s "{config.annotate_beds_file}" ]; then
     cp "{config.annotate_beds_file}" "{output[0]}"
 else
     printf 'name\\tpath\\n' > "{output[0]}"

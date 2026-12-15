@@ -50,7 +50,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
 description = "GATK Mutect2 RNA tumor-only (-pon only when a PON is configured; germline resource always set in fixtures)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2_call.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -64,7 +68,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 1 }
 description = "FilterMutectCalls (upstream M2_filter_unpaired; --stats reads the .stats file Mutect2 emits alongside the raw VCF)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_filter_unpaired_rna.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -93,7 +101,9 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/unpaired/{pair_id}/freebayes.vcf" ]
 description = "bcftools norm+filter freebayes (upstream norm_filter_freebayes; output path has an extra 'unpaired' segment upstream and feeds nothing in the RNA path — vcf2maf consumes the raw dir)"
-shell = """bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}"""
+shell = """set -euo pipefail
+bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: norm_filter_freebayes produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -108,7 +118,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
 description = "GATK HaplotypeCaller RNA with upstream -A annotations (upstream call_variants_HaplotypeCaller)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk HaplotypeCaller -R {input.ref} --intervals {config.target_bed} -I {input.Tum} -O {output[0]} -DF MappingQualityAvailableReadFilter --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/call_variants_HaplotypeCaller_rna.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk HaplotypeCaller -R {input.ref} --intervals {config.target_bed} -I {input.Tum} -O {output[0]} -DF MappingQualityAvailableReadFilter --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -121,7 +135,9 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/{pair_id}/HaplotypeCaller.vcf" ]
 description = "bcftools norm+filter HaplotypeCaller (upstream norm_filter_HaplotypeCaller; no 'unpaired' segment unlike freebayes — upstream inconsistency; feeds nothing in the RNA path)"
-shell = """bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}"""
+shell = """set -euo pipefail
+bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: norm_filter_HaplotypeCaller produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -203,7 +219,8 @@ description = "lofreq call-parallel (upstream lofreq_call_up; the upstream 'lofr
 # rm -f first: lofreq refuses to overwrite an existing VCF ("Cowardly
 # refusing to overwrite", hit live on resume re-runs); snakemake deletes
 # outputs before re-running, the port must replicate that explicitly.
-shell = """rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.ref} -o {output[0]} {input.Tum}"""
+shell = """set -euo pipefail
+rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.ref} -o {output[0]} {input.Tum}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/lofreq:broken---2.5.1--py38h1bd3507_2"
 
@@ -232,7 +249,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/VarDict/{pair_id}.vardict.vcf" ]
 resources = { threads = 10 }
 description = "vardict-java single mode + teststrandbias.R + var2vcf_valid.pl (upstream unpaired_vardict_single_mode)"
-shell = """vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}' -E > {output[0]}"""
+shell = """set -euo pipefail
+vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}' -E > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: unpaired_vardict_single_mode_rna produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/vardict-java%3A1.8.3--hdfd78af_0"
 
@@ -329,11 +348,14 @@ output = {
 }
 resources = { threads = 1 }
 description = "bgzip+tabix+concat varscan2 snp/indel + reheader Sample1->{sample} (upstream varscan2_merge_unpaired)"
-shell = """echo -e "Sample1\\t{pair_id}" > {output.name_change}
-bgzip {input.snp} -k -o {input.snp}.gz
-tabix {input.snp}.gz
-bgzip {input.indel} -k -o {input.indel}.gz
-tabix {input.indel}.gz
-bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools view | bcftools reheader -s {output.name_change} -o {output.vcf}"""
+shell = """set -euo pipefail
+echo -e "Sample1\\t{pair_id}" > {output.name_change}
+rm -f {input.snp}.gz {input.snp}.gz.tbi {input.indel}.gz {input.indel}.gz.tbi
+bgzip -k {input.snp}
+tabix -p vcf {input.snp}.gz
+bgzip -k {input.indel}
+tabix -p vcf {input.indel}.gz
+bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools view | bcftools reheader -s {output.name_change} -o {output.vcf}
+[ -s {output.vcf} ] && grep -q '^#CHROM' {output.vcf} || { echo "ERROR: varscan2_merge_unpaired_rna produced an empty or headerless VCF: {output.vcf}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"

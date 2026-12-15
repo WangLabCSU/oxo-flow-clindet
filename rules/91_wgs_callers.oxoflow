@@ -71,9 +71,11 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
 description = "merge Strelka2 germline variants (WGS; same output path as the WES port so the shared germline tail consumes it)"
-shell = """bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
+shell = """set -euo pipefail
+bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
 sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}"""
+sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_manta_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -110,9 +112,11 @@ input = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/strelkasomaticmanta.vcf" ]
 description = "merge Strelka2 somatic snvs+indels (WGS)"
-shell = """bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
+shell = """set -euo pipefail
+bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
 sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}"""
+sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_somatic_manta_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -128,7 +132,8 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/{pair_id}.MuSE.txt" ]
 resources = { threads = 10 }
 description = "MuSE call whole-genome (upstream WGS muse_call — no -l regions)"
-shell = """if [ -x /MuSE/bin/MuSE ]; then
+shell = """set -euo pipefail
+if [ -x /MuSE/bin/MuSE ]; then
     MUSE_BIN=/MuSE/bin/MuSE
 elif [ -x /usr/local/bin/MuSE ]; then
     # biocontainers images ship MuSE at /usr/local/bin (live: neither
@@ -151,7 +156,8 @@ input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/muse.vcf" ]
 resources = { threads = 10 }
 description = "MuSE sump with dbSNP (upstream WGS muse_sump)"
-shell = """if [ -x /MuSE/bin/MuSE ]; then
+shell = """set -euo pipefail
+if [ -x /MuSE/bin/MuSE ]; then
     MUSE_BIN=/MuSE/bin/MuSE
 elif [ -x /usr/local/bin/MuSE ]; then
     MUSE_BIN=/usr/local/bin/MuSE
@@ -176,7 +182,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table" ]
 resources = { threads = 10 }
 description = "gatk GetPileupSummaries tumor (upstream WGS M2_ST; upstream omits -L but GATK 4.6.2 requires intervals — same fix as the WES port, the mini bed stands in for the WGS analysis region)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_ST_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -190,7 +200,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-NC_pileupsummaries.table" ]
 resources = { threads = 10 }
 description = "gatk GetPileupSummaries normal (upstream WGS M2_SNC; -L as M2_ST)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_SNC_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -207,7 +221,11 @@ output = [
 ]
 resources = { threads = 10 }
 description = "gatk CalculateContamination (upstream WGS M2_contam)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CalculateContamination -I {input.T} -matched {input.NC} -tumor-segmentation {output[0]} -O {output[1]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_contam_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CalculateContamination -I {input.T} -matched {input.NC} -tumor-segmentation {output[0]} -O {output[1]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -222,7 +240,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
 description = "gatk Mutect2 whole-genome (upstream WGS mutect2 — no --intervals, -pon from WGS_PON which is empty in the mini config)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && if [ -n "{config.wgs_pon}" ]; then PON_ARG="-pon {config.wgs_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+if [ -n "{config.wgs_pon}" ]; then PON_ARG="-pon {config.wgs_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -239,7 +261,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 10 }
 description = "gatk FilterMutectCalls (upstream WGS M2_filter)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --contamination-table {input.ctam} --stats {input.vcf}.stats --tumor-segmentation {input.seg} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_filter_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --contamination-table {input.ctam} --stats {input.vcf}.stats --tumor-segmentation {input.seg} -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -255,7 +281,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
 description = "gatk HaplotypeCaller whole-genome (upstream WGS — no --intervals)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -I {input.NC} -O {output[0]} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/call_variants_HaplotypeCaller_wgs.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -I {input.NC} -O {output[0]} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -274,7 +304,8 @@ output = [
 ]
 resources = { threads = 2 }
 description = "samtools mpileup whole-genome both samples (upstream WGS varscan2_mpileup — no -l regions)"
-shell = """samtools mpileup -q 1 -Q 1 -f {input.ref} {input.normal} > {output[0]}
+shell = """set -euo pipefail
+samtools mpileup -q 1 -Q 1 -f {input.ref} {input.normal} > {output[0]}
 samtools mpileup -q 1 -Q 1 -f {input.ref} {input.tumor} > {output[1]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -319,7 +350,8 @@ output = [
 ]
 resources = { threads = 1 }
 description = "varscan processSomatic on both files (upstream WGS varscan2_processSomatic, all 12 outputs declared)"
-shell = """varscan processSomatic {input[0]}
+shell = """set -euo pipefail
+varscan processSomatic {input[0]}
 varscan processSomatic {input[1]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -348,12 +380,14 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/varscan2.vcf" ]
 resources = { threads = 1 }
 description = "bgzip/tabix + bcftools concat (upstream WGS varscan2_merge_somatic)"
-shell = """rm -f {input.snp_som_hc_filter}.gz {input.snp_som_hc_filter}.gz.tbi {input.indel_som_hc}.gz {input.indel_som_hc}.gz.tbi
+shell = """set -euo pipefail
+rm -f {input.snp_som_hc_filter}.gz {input.snp_som_hc_filter}.gz.tbi {input.indel_som_hc}.gz {input.indel_som_hc}.gz.tbi
 bgzip {input.snp_som_hc_filter} -k
 tabix -p vcf {input.snp_som_hc_filter}.gz
 bgzip {input.indel_som_hc} -k
 tabix -p vcf {input.indel_som_hc}.gz
-bcftools concat -a {input.snp_som_hc_filter}.gz {input.indel_som_hc}.gz | bcftools view -o {output[0]}"""
+bcftools concat -a {input.snp_som_hc_filter}.gz {input.indel_som_hc}.gz | bcftools view -o {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: varscan2_merge_somatic_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -380,7 +414,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/vardict_raw.vcf" ]
 resources = { threads = 10 }
 description = "VarDict-java paired mode over the WGS regions bed (upstream WGS vardict_paired_mode)"
-shell = """vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -f 0.01 -N '{pair_id}_T|{pair_id}_NC' -b "{input.bam}|{input.normal}" {input.regions} | testsomatic.R | var2vcf_paired.pl -N '{pair_id}_T|{pair_id}_NC' -f 0.01 > {output[0]}"""
+shell = """set -euo pipefail
+vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -f 0.01 -N '{pair_id}_T|{pair_id}_NC' -b "{input.bam}|{input.normal}" {input.regions} | testsomatic.R | var2vcf_paired.pl -N '{pair_id}_T|{pair_id}_NC' -f 0.01 > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vardict_paired_mode_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/vardict-java%3A1.8.3--hdfd78af_0"
 

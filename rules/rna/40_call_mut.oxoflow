@@ -42,7 +42,8 @@ resources = { threads = 1 }
 description = "symlink STAR-mut BAM as the dedup BAM (upstream link_bam, redup=False branch)"
 # ln -sf: idempotent re-runs (upstream uses plain ln -s, which fails when
 # the symlink already exists — observed live on resume after STAR re-ran)
-shell = """ln -sf $(realpath {input.bam}) {output.bam}
+shell = """set -euo pipefail
+ln -sf $(realpath {input.bam}) {output.bam}
 ln -sf $(realpath {input.bai}) {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -57,6 +58,10 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam" ]
 resources = { threads = 10 }
 description = "GATK SplitNCigarReads for RNA (upstream SplitNCigarReads)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk SplitNCigarReads -R {input.ref} -I {input.bam} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/SplitNCigarReads.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk SplitNCigarReads -R {input.ref} -I {input.bam} -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"

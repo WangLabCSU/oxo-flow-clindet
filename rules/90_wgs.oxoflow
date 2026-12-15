@@ -25,7 +25,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/stats/paired/wgs_metrics/{pair_id}-T.txt" ]
 resources = { memory = "1G" }
 description = "gatk CollectWgsMetrics tumor (upstream WGS picard_collect_wgs; the GATK wrapper in the gatk4 image, same as the WES picard rules — the bare bioconda `picard` shim misparses the tool args)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wgs_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -39,7 +43,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/stats/paired/wgs_metrics/{pair_id}-NC.txt" ]
 resources = { memory = "1G" }
 description = "gatk CollectWgsMetrics normal (upstream WGS picard_collect_wgs)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wgs_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
 
@@ -56,7 +64,11 @@ output = [
 ]
 resources = { memory = "1G" }
 description = "picard CollectInsertSizeMetrics tumor (upstream WGS picard_flength_wgs; -H is REQUIRED and needs R — the gatk4 image has no R, so the port runs the bioconda picard from envs/clindet.yaml which bundles R; live-verified)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -73,7 +85,11 @@ output = [
 ]
 resources = { memory = "1G" }
 description = "picard CollectInsertSizeMetrics normal (upstream WGS picard_flength_wgs; -H via the R-bundled bioconda picard, live-verified)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -104,7 +120,8 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}.bcf" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}.samples.tsv" ]
 description = "write tumor/control sample map (upstream SV_delly_sample_tsv)"
-shell = """bcftools query -l {input[0]} > {output[0]}.samples
+shell = """set -euo pipefail
+bcftools query -l {input[0]} > {output[0]}.samples
 awk 'NR==1{{print $1"\\ttumor"}}
      NR==2{{print $1"\\tcontrol"}}' \\
      {output[0]}.samples > {output[0]}
@@ -131,7 +148,8 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_somatic.bcf" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_somatic.vcf" ]
 description = "bcftools index + view PASS (upstream SV_delly_to_vcf)"
-shell = """bcftools index -f {input[0]}
+shell = """set -euo pipefail
+bcftools index -f {input[0]}
 bcftools view -f PASS -O v -o {output[0]} {input[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -251,6 +269,10 @@ output = [
 resources = { threads = 1, memory = "4G" }
 description = "gatk SVAnnotate on the svaba somatic SV calls (upstream WGS svanno_svaba; protein-coding GTF)"
 depends_on = ["SV_svaba"]
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk SVAnnotate -V {input.vcf} --protein-coding-gtf {input.gtf} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/SV_svanno_svaba.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk SVAnnotate -V {input.vcf} --protein-coding-gtf {input.gtf} -O {output[0]}"""
 [rules.environment]
 singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"

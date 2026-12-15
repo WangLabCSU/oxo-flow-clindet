@@ -18,7 +18,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
 description = "GATK HaplotypeCaller joint tumor+normal"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -I {input.NC} -O {output[0]} --intervals {input.bed} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/call_variants_HaplotypeCaller.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -I {input.NC} -O {output[0]} --intervals {input.bed} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -35,7 +39,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/vardict_raw.vcf" ]
 resources = { threads = 10 }
 description = "VarDict-java paired mode with testsomatic.R + var2vcf_paired.pl"
-shell = """vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -f 0.01 -N '{pair_id}_T|{pair_id}_NC' -b "{input.bam}|{input.normal}" {input.regions} | testsomatic.R | var2vcf_paired.pl -N '{pair_id}_T|{pair_id}_NC' -f 0.01 > {output[0]}"""
+shell = """set -euo pipefail
+vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -f 0.01 -N '{pair_id}_T|{pair_id}_NC' -b "{input.bam}|{input.normal}" {input.regions} | testsomatic.R | var2vcf_paired.pl -N '{pair_id}_T|{pair_id}_NC' -f 0.01 > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vardict_paired_mode produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/vardict.yaml"
 
@@ -65,7 +71,8 @@ output = [
 ]
 resources = { threads = 2 }
 description = "samtools mpileup for varscan2"
-shell = """samtools mpileup -q 1 -Q 1 -f {input.ref} -l {input.regions} {input.normal} > {output[0]}
+shell = """set -euo pipefail
+samtools mpileup -q 1 -Q 1 -f {input.ref} -l {input.regions} {input.normal} > {output[0]}
 samtools mpileup -q 1 -Q 1 -f {input.ref} -l {input.regions} {input.tumor} > {output[1]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -111,7 +118,8 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/varscan2.indel.Germline.hc.vcf"
 ]
 description = "varscan processSomatic on snp+indel (upstream varscan2_processSomatic)"
-shell = """varscan processSomatic {input[0]}
+shell = """set -euo pipefail
+varscan processSomatic {input[0]}
 varscan processSomatic {input[1]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -138,11 +146,14 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/varscan2.vcf" ]
 description = "bgzip+tabix+concat snp/indel into varscan2.vcf (upstream varscan2_merge_somatic)"
-shell = """bgzip {input.snp} -k -o {input.snp}.gz
-tabix {input.snp}.gz
-bgzip {input.indel} -k -o {input.indel}.gz
-tabix {input.indel}.gz
-bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools sort -Ou | bcftools view -o {output[0]}"""
+shell = """set -euo pipefail
+rm -f {input.snp}.gz {input.snp}.gz.tbi {input.indel}.gz {input.indel}.gz.tbi
+bgzip -k {input.snp}
+tabix -p vcf {input.snp}.gz
+bgzip -k {input.indel}
+tabix -p vcf {input.indel}.gz
+bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools sort -Ou | bcftools view -o {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: varscan2_merge_somatic produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -159,7 +170,8 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/{pair_id}.MuSE.txt" ]
 resources = { threads = 10 }
 description = "MuSE call (upstream muse_call)"
-shell = """if [ -x /MuSE/bin/MuSE ]; then
+shell = """set -euo pipefail
+if [ -x /MuSE/bin/MuSE ]; then
     MUSE_BIN=/MuSE/bin/MuSE
 elif [ -x /usr/local/bin/MuSE ]; then
     # biocontainers images ship MuSE at /usr/local/bin (live: neither
@@ -182,7 +194,8 @@ input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/muse.vcf" ]
 resources = { threads = 10 }
 description = "MuSE sump with dbSNP (upstream muse_sump)"
-shell = """if [ -x /MuSE/bin/MuSE ]; then
+shell = """set -euo pipefail
+if [ -x /MuSE/bin/MuSE ]; then
     MUSE_BIN=/MuSE/bin/MuSE
 elif [ -x /usr/local/bin/MuSE ]; then
     # biocontainers images ship MuSE at /usr/local/bin (live: neither
@@ -213,7 +226,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table" ]
 resources = { threads = 10 }
 description = "Mutect2 GetPileupSummaries on tumor"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_ST.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -227,7 +244,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-NC_pileupsummaries.table" ]
 resources = { threads = 10 }
 description = "Mutect2 GetPileupSummaries on normal"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_SNC.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -244,7 +265,11 @@ output = [
 ]
 resources = { threads = 10 }
 description = "Mutect2 CalculateContamination (upstream M2_contam)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CalculateContamination -I {input.T} -matched {input.NC} -tumor-segmentation {output[0]} -O {output[1]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_contam.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CalculateContamination -I {input.T} -matched {input.NC} -tumor-segmentation {output[0]} -O {output[1]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -258,7 +283,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 10 }
 description = "GATK Mutect2 joint tumor+normal (-pon only when a PON is configured)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {config.reference} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {config.reference} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -277,6 +306,10 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2_filter.vcf" ]
 resources = { threads = 10 }
 description = "FilterMutectCalls (upstream M2_filter; not on the default mini-test path)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --contamination-table {input.ctam} --stats {input.vcf}.stats --tumor-segmentation {input.seg} -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_filter.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --contamination-table {input.ctam} --stats {input.vcf}.stats --tumor-segmentation {input.seg} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
