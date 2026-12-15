@@ -68,7 +68,8 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mapped/unpaired/
 # threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
 resources = { threads = 24 }
 description = "bwa mem -MR + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired)"
-shell = """[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use
+shell = """set -euo pipefail
+[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use
 bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
 python3 scripts/patch_bam_contigs.py {output[0]} {output[0]}.hdr {config.reference}.fai && mv {output[0]}.hdr {output[0]} # add reference contigs missing from @SQ (chrX, from the RNA fusion fixture) — Manta rejects mismatched headers"""
 [rules.environment]
@@ -85,7 +86,11 @@ output = {
     metrics = "{config.output_dir}/{config.genome_version}/results/qc/dedup/unpaired/{pair_id}-T.metrics.txt"
 }
 description = "gatk MarkDuplicates on unpaired tumor (upstream default branch)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mark_duplicates_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -102,7 +107,8 @@ output = {
 }
 description = "symlink unpaired tumor dedup BAM to recal path when recal_BQSR=False"
 when = "config.run_type == 'wes' && wildcard.control == '' && (!config.recal_bqsr)"
-shell = """ln -sfn $(realpath {input.bam}) {output.bam}
+shell = """set -euo pipefail
+ln -sfn $(realpath {input.bam}) {output.bam}
 ln -sfn $(realpath {input.bai}) {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -118,7 +124,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.grp" ]
 description = "gatk BaseRecalibrator on unpaired tumor (upstream recalibrate_base_qualities)"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && [ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/recalibrate_base_qualities_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+[ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
 [ -f {input.known_2}.tbi ] || gatk IndexFeatureFile -I {input.known_2}
 gatk BaseRecalibrator --use-original-qualities -R {input.ref} -I {input.bam} -O {output[0]} --known-sites {input.known_1} --known-sites {input.known_2}"""
 [rules.environment]
@@ -137,7 +147,11 @@ output = {
 }
 description = "gatk ApplyBQSR + samtools index on unpaired tumor (upstream apply_base_quality_recalibration)"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/apply_base_quality_recalibration_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
 gatk BuildBamIndex -I {output.bam}
 mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)"""
 [rules.environment]
@@ -156,7 +170,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
 description = "gatk Mutect2 tumor-only (-pon only when a PON is configured; upstream hardcodes -pon WES_PON which is empty in the mini config)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {input.germ_vcf} --intervals {input.bed}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/unpaired_mutect2_call.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {input.germ_vcf} --intervals {input.bed}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -170,7 +188,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 10 }
 description = "gatk FilterMutectCalls (upstream M2_filter_unpaired)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_filter_unpaired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -186,7 +208,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
 description = "gatk HaplotypeCaller single-sample (upstream unpaired_call_variants_HaplotypeCaller)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -O {output[0]} --intervals {input.bed} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/unpaired_call_variants_HaplotypeCaller.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -O {output[0]} --intervals {input.bed} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -305,13 +331,15 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/varscan/sample_name.txt"
 ]
 description = "bgzip/tabix + bcftools concat + reheader (upstream varscan2_merge_unpaired; rm -f guards the bgzip -k overwrite)"
-shell = """echo -e "Sample1\\t{pair_id}_T" > {output[1]}
+shell = """set -euo pipefail
+echo -e "Sample1\\t{pair_id}_T" > {output[1]}
 rm -f {input.snp}.gz {input.snp}.gz.tbi {input.indel}.gz {input.indel}.gz.tbi
 bgzip -k {input.snp}
 tabix -p vcf {input.snp}.gz
 bgzip -k {input.indel}
 tabix -p vcf {input.indel}.gz
-bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools view | bcftools reheader -s {output[1]} -o {output[0]}"""
+bcftools concat -a {input.snp}.gz {input.indel}.gz | bcftools view | bcftools reheader -s {output[1]} -o {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: varscan2_merge_unpaired produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -327,7 +355,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/VarDict/{pair_id}.vardict.vcf" ]
 resources = { threads = 10 }
 description = "vardict-java single mode + teststrandbias.R + var2vcf_valid.pl (upstream unpaired_vardict_single_mode, WES)"
-shell = """vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}_T' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}_T' -E > {output[0]}"""
+shell = """set -euo pipefail
+vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}_T' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}_T' -E > {output[0]}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: unpaired_vardict_single_mode produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/vardict.yaml"
 
@@ -353,7 +383,8 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Lofreq/{pair_id}.lofreq.vcf" ]
 resources = { threads = 10 }
 description = "lofreq call-parallel tumor-only (upstream lofreq_somatic_unpaired; rm -f first — lofreq refuses to overwrite on resume)"
-shell = """rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.reference} -l {input.regions} -o {output[0]} {input.Tum} -s"""
+shell = """set -euo pipefail
+rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.reference} -l {input.regions} -o {output[0]} {input.Tum} -s"""
 [rules.environment]
 conda = "envs/lofreq.yaml"
 
@@ -491,7 +522,8 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/freebayes.vcf.maf" ]
 description = "vcf2maf on unpaired freebayes (FreeBayes VCF sorted first; upstream 360c81d6 loop_vcf2maf_unpaired freebayes branch)"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """VCF_INPUT="{input[0]}"
+shell = """set -euo pipefail
+VCF_INPUT="{input[0]}"
 bcftools sort -Ov -o "$VCF_INPUT.sorted.vcf" "$VCF_INPUT"
 vcf2maf.pl --input-vcf "$VCF_INPUT.sorted.vcf" --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]

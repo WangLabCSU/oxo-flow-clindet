@@ -19,7 +19,12 @@
 #     copies if the image changes.
 #   - TRUST4 git-clones https://github.com/liulab-dfci/TRUST4.git into
 #     config.trust4_dir at RULE RUNTIME when config.trust4_f is missing
-#     (network side effect, not a setup step) — kept verbatim.
+#     (network side effect, not a setup step). Upstream clones unpinned
+#     HEAD; the port pins tag v1.1.5 commit
+#     54967e39f73f393b0c4cab460d45f7133a15518e (matches envs/rsem.yaml
+#     trust4>=1.1.5), checks the pinned commit out, and fails with a clear
+#     offline error instead of cloning a moving branch. Pre-stage
+#     trust4_f/trust4_ref or the pinned checkout for air-gapped hosts.
 #   - Stage gating upstream: 'arriba' / 'TRUST4' in run_params.stages
 #     (default stages = [arriba, call_mut]) — target-level concern.
 # ============================================================================
@@ -67,19 +72,29 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/IG/TRUST4/{pair_id}_report.tsv" ]
 resources = { threads = 10 }
-description = "TRUST4 T/B-cell receptor assembly (upstream TRUST4_TBCR; git-clones the TRUST4 repo at runtime when the reference is missing)"
+description = "TRUST4 T/B-cell receptor assembly (upstream TRUST4_TBCR; git-clones TRUST4 pinned to v1.1.5 commit 54967e39 when the reference is missing; fails clearly offline)"
 shell = """set -euo pipefail
+TRUST4_REPO="https://github.com/liulab-dfci/TRUST4.git"
+TRUST4_COMMIT="54967e39f73f393b0c4cab460d45f7133a15518e" # tag v1.1.5
 if [ ! -f "{config.trust4_f}" ]; then
-    echo "[TRUST4] Reference file not found: {config.trust4_f}"
-    echo "[TRUST4] Cloning TRUST4 repository to {config.trust4_dir}"
-    mkdir -p "$(dirname {config.trust4_dir})"
+    echo "[TRUST4] Reference file not found: {config.trust4_f}" >&2
     if [ ! -d "{config.trust4_dir}/.git" ]; then
-        git clone https://github.com/liulab-dfci/TRUST4.git "{config.trust4_dir}"
+        echo "[TRUST4] Cloning pinned TRUST4 (v1.1.5, $TRUST4_COMMIT) into {config.trust4_dir}" >&2
+        mkdir -p "$(dirname "{config.trust4_dir}")"
+        if ! git clone --no-checkout "$TRUST4_REPO" "{config.trust4_dir}"; then
+            echo "[ERROR] TRUST4 clone failed (network/GitHub unavailable); pre-stage {config.trust4_f} or a TRUST4 checkout at $TRUST4_COMMIT in {config.trust4_dir}" >&2
+            exit 1
+        fi
     else
-        echo "[TRUST4] TRUST4 repository already exists. Skipping clone."
+        echo "[TRUST4] TRUST4 repository already exists at {config.trust4_dir}; checking pinned commit" >&2
     fi
+    if ! git -C "{config.trust4_dir}" cat-file -e "$TRUST4_COMMIT" 2>/dev/null; then
+        echo "[ERROR] pinned TRUST4 commit $TRUST4_COMMIT not present in {config.trust4_dir}; fetch it or pre-stage {config.trust4_f} offline" >&2
+        exit 1
+    fi
+    git -C "{config.trust4_dir}" checkout --detach "$TRUST4_COMMIT" >/dev/null
     if [ ! -f "{config.trust4_f}" ]; then
-        echo "[ERROR] TRUST4 reference file still not found after cloning: {config.trust4_f}"
+        echo "[ERROR] TRUST4 reference file still not found after checkout at $TRUST4_COMMIT: {config.trust4_f}" >&2
         exit 1
     fi
 fi

@@ -81,7 +81,8 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{p
 # unchanged; the smaller demand only affects scheduling.
 resources = { threads = 24 }
 description = "bwa mem -MR + fixmate + sort for tumor (upstream map_reads)"
-shell = """[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
+shell = """set -euo pipefail
+[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
 bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
 python3 scripts/patch_bam_contigs.py {output[0]} {output[0]}.hdr {config.reference}.fai && mv {output[0]}.hdr {output[0]} # add reference contigs missing from @SQ (chrX, from the RNA fusion fixture) — Manta rejects mismatched headers"""
 [rules.environment]
@@ -98,7 +99,8 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{p
 # threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
 resources = { threads = 24 }
 description = "bwa mem -MR + fixmate + sort for normal (upstream map_reads)"
-shell = """[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
+shell = """set -euo pipefail
+[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use # (live: fail to locate the index files)
 bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_NC\\tPL:Illumia\\tSM:{pair_id}_NC\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
 python3 scripts/patch_bam_contigs.py {output[0]} {output[0]}.hdr {config.reference}.fai && mv {output[0]}.hdr {output[0]} # add reference contigs missing from @SQ (chrX, from the RNA fusion fixture) — Manta rejects mismatched headers"""
 [rules.environment]
@@ -115,7 +117,11 @@ output = {
     metrics = "{config.output_dir}/{config.genome_version}/results/qc/dedup/paired/{pair_id}-T.metrics.txt"
 }
 description = "gatk MarkDuplicates on tumor (upstream default branch)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mark_duplicates_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -129,7 +135,11 @@ output = {
     metrics = "{config.output_dir}/{config.genome_version}/results/qc/dedup/paired/{pair_id}-NC.metrics.txt"
 }
 description = "gatk MarkDuplicates on normal (upstream default branch)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mark_duplicates_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk MarkDuplicates --CREATE_INDEX true --VALIDATION_STRINGENCY SILENT -I {input[0]} -O {output.bam} -M {output.metrics}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -148,7 +158,8 @@ output = {
 }
 description = "symlink tumor dedup BAM to recal path when recal_BQSR=False"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)"
-shell = """ln -sfn $(realpath {input.bam}) {output.bam}
+shell = """set -euo pipefail
+ln -sfn $(realpath {input.bam}) {output.bam}
 ln -sfn $(realpath {input.bai}) {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -165,7 +176,8 @@ output = {
 }
 description = "symlink normal dedup BAM to recal path when recal_BQSR=False"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)"
-shell = """ln -sfn $(realpath {input.bam}) {output.bam}
+shell = """set -euo pipefail
+ln -sfn $(realpath {input.bam}) {output.bam}
 ln -sfn $(realpath {input.bai}) {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -186,7 +198,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.grp" ]
 description = "gatk BaseRecalibrator on tumor (upstream recalibrate_base_qualities)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && [ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/recalibrate_base_qualities_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+[ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
 [ -f {input.known_2}.tbi ] || gatk IndexFeatureFile -I {input.known_2}
 gatk BaseRecalibrator --use-original-qualities -R {input.ref} -I {input.bam} -O {output[0]} --known-sites {input.known_1} --known-sites {input.known_2}"""
 [rules.environment]
@@ -203,7 +219,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.grp" ]
 description = "gatk BaseRecalibrator on normal (upstream recalibrate_base_qualities)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && [ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/recalibrate_base_qualities_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+[ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
 [ -f {input.known_2}.tbi ] || gatk IndexFeatureFile -I {input.known_2}
 gatk BaseRecalibrator --use-original-qualities -R {input.ref} -I {input.bam} -O {output[0]} --known-sites {input.known_1} --known-sites {input.known_2}"""
 [rules.environment]
@@ -222,7 +242,11 @@ output = {
 }
 description = "gatk ApplyBQSR + samtools index on tumor (upstream apply_base_quality_recalibration)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/apply_base_quality_recalibration_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
 gatk BuildBamIndex -I {output.bam}
 mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)"""
 [rules.environment]
@@ -241,7 +265,11 @@ output = {
 }
 description = "gatk ApplyBQSR + samtools index on normal (upstream apply_base_quality_recalibration)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/apply_base_quality_recalibration_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
 gatk BuildBamIndex -I {output.bam}
 mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)"""
 [rules.environment]
@@ -254,7 +282,11 @@ input = { bed = "{config.target_bed}", dict = "{config.reference_dict}" }
 output = [ "{config.output_dir}/{config.genome_version}/picard/{pair_id}.interval_list" ]
 description = "gatk BedToIntervalList for CollectHsMetrics (WES only — WGS runs CollectWgsMetrics instead)"
 when = "config.run_type == 'wes' && wildcard.control != ''"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk BedToIntervalList --INPUT {input.bed} --SEQUENCE_DICTIONARY {input.dict} --SORT true --OUTPUT {output[0]}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/bed_to_interval_list.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk BedToIntervalList --INPUT {input.bed} --SEQUENCE_DICTIONARY {input.dict} --SORT true --OUTPUT {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -268,7 +300,11 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/stats/paired/wes_metrics/{pair_id}-T.txt" ]
 description = "gatk CollectHsMetrics on tumor (upstream picard_collect_wes; WES only — WGS runs CollectWgsMetrics)"
 when = "config.run_type == 'wes' && wildcard.control != ''"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wes_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -282,6 +318,10 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/stats/paired/wes_metrics/{pair_id}-NC.txt" ]
 description = "gatk CollectHsMetrics on normal (upstream picard_collect_wes; WES only — WGS runs CollectWgsMetrics)"
 when = "config.run_type == 'wes' && wildcard.control != ''"
-shell = """export _JAVA_OPTIONS=-Djava.io.tmpdir={config.java_temp_dir} && gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wes_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"

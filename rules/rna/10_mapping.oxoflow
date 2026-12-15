@@ -14,8 +14,8 @@
 #     reference/GTF are declared inputs so a reference swap invalidates
 #     the index; live: the old `[ -s ... ]` guard kept a single-contig
 #     index across a two-contig reference and unmapped every chrX read).
-#     STAR_mut_map takes a pass1-log input edge so it can never race a
-#     concurrent rebuild.
+#     STAR_mut_map takes the real STAR pass1 Log.out input edge so it can
+#     never race a concurrent rebuild.
 #   - STAR_arriba_map: upstream trailing-`\` glues `{sj_filt}--sjdbGTFfile`
 #     into a single token (line-continuation bug) — flags split here.
 #   - STAR_mut_map: params.two_pass = '--twopassMode Basic' is never passed to
@@ -49,12 +49,14 @@ input = {
     gtf = "{config.rna_gtf}"
 }
 output = [
-    "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_pass1.log",
+    "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/Log.out",
     "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/SJ.filt"
 ]
 resources = { threads = 10, memory = "3000M" }
-description = "STAR 1-pass alignment + splice-junction filter (upstream STAR_1_pass; builds the STAR index inline if missing)"
+description = "STAR 1-pass alignment + splice-junction filter (upstream STAR_1_pass; builds the STAR index inline)"
 shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/STAR_1_pass.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
 # Rebuild unconditionally: the rule only re-runs when its declared
 # inputs change (reads/ref/gtf), and a stale index from a previous
 # reference silently poisons every downstream STAR rule (live: the
@@ -66,10 +68,11 @@ mkdir -p {config.star_index}
 # log2(len)/2 - 1)); the default 14 on the 900bp fixture reference
 # produced a phantom 1.5GB SA write (live: ENOSPC on the box root fs)
 GSIN=$(python3 -c 'import math, pathlib; n = sum(len(l.strip()) for l in pathlib.Path("{config.reference}").read_text().splitlines() if not l.startswith(">")); print(min(14, int(math.log2(n)) // 2 - 1))')
-STAR --runThreadN {threads} --runMode genomeGenerate --genomeDir {config.star_index} --genomeFastaFiles {config.reference} --genomeSAindexNbases "$GSIN"
+mkdir -p "$SCRATCH/genomeGenerate"
+STAR --runThreadN {threads} --runMode genomeGenerate --genomeDir {config.star_index} --genomeFastaFiles {config.reference} --genomeSAindexNbases "$GSIN" --outFileNamePrefix "$SCRATCH/genomeGenerate/"
 STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype None --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/ --readFilesIn {input.R1} {input.R2} --readFilesCommand zcat
 awk '$1~/(chr)?[1-2XY]/ && $6==0 && $5>0 && $7>0' {config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/SJ.out.tab > {output[1]}
-touch {output[0]}"""
+[ -s {output[0]} ] && [ -f {output[1]} ] || { echo "ERROR: STAR_1_pass did not produce its declared log/SJ.filt: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/rsem.yaml"
 
@@ -110,7 +113,7 @@ input = {
     # The index is built by STAR_1_pass; this input edge serializes the
     # two rules (a concurrent double-rebuild of the same index dir
     # would race) and makes STAR_1_pass's invalidation propagate here.
-    pass1 = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_pass1.log"
+    pass1 = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/Log.out"
 }
 output = {
     bam = "{config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/{pair_id}.sorted.bam",
@@ -119,7 +122,8 @@ output = {
 }
 resources = { threads = 10, memory = "3000M" }
 description = "STAR re-alignment for mutation calling + addreplacerg + sort (upstream STAR_mut_map; upstream two_pass param is dead — no --twopassMode in the shell)"
-shell = """STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/ --outReadsUnmapped Fastx --sjdbGTFfile {config.rna_gtf} --alignIntronMax 1000000 --alignIntronMin 20 --alignMatesGapMax 1000000 --alignSJDBoverhangMin 1 --alignSJoverhangMin 8 --alignSoftClipAtReferenceEnds Yes --chimJunctionOverhangMin 15 --chimMainSegmentMultNmax 1 --chimOutJunctionFormat 1 --chimSegmentMin 15 --limitSjdbInsertNsj 1200000 --outFilterIntronMotifs None --outFilterMatchNminOverLread 0.33 --outFilterMismatchNmax 999 --outFilterMismatchNoverLmax 0.1 --outFilterMultimapNmax 20 --outFilterScoreMinOverLread 0.33 --outSAMmapqUnique 60 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
+shell = """set -euo pipefail
+STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/ --outReadsUnmapped Fastx --sjdbGTFfile {config.rna_gtf} --alignIntronMax 1000000 --alignIntronMin 20 --alignMatesGapMax 1000000 --alignSJDBoverhangMin 1 --alignSJoverhangMin 8 --alignSoftClipAtReferenceEnds Yes --chimJunctionOverhangMin 15 --chimMainSegmentMultNmax 1 --chimOutJunctionFormat 1 --chimSegmentMin 15 --limitSjdbInsertNsj 1200000 --outFilterIntronMotifs None --outFilterMatchNminOverLread 0.33 --outFilterMismatchNmax 999 --outFilterMismatchNoverLmax 0.1 --outFilterMultimapNmax 20 --outFilterScoreMinOverLread 0.33 --outSAMmapqUnique 60 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
 samtools addreplacerg -@ {threads} -r 'ID:{pair_id}' -r 'PL:ILLUMINA.NovaSeq' -r 'LB:RNA-Seq' -r 'SM:{pair_id}' -o {config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/addRG.bam {config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/Aligned.out.bam
 samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} {config.output_dir}/{config.genome_version}/results/mut/STAR/{pair_id}/addRG.bam
 samtools index {output.bam}
@@ -155,7 +159,8 @@ input = [ "{config.output_dir}/{config.genome_version}/results/summary/RSEM/{pai
 output = [ "{config.output_dir}/{config.genome_version}/results/summary/RSEM/{pair_id}/{pair_id}.STAR.genome.sorted.bam" ]
 resources = { threads = 10 }
 description = "samtools sort+index of RSEM genome BAM (upstream RSEM_sort_genome; temp() upstream, kept persistent here so arriba_draw can consume it)"
-shell = """samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output[0]} {input[0]}
+shell = """set -euo pipefail
+samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output[0]} {input[0]}
 samtools index {output[0]}"""
 [rules.environment]
 conda = "envs/rsem.yaml"

@@ -106,8 +106,11 @@ vep_species = "homo_sapiens"
 # is in place (upstream fails hard without it).
 vep_cache_ready = false
 
-# Java temp dir (upstream: config['params']['java']['temp_directory'])
-java_temp_dir = "/tmp"
+# Java temp dir: upstream sets config['params']['java']['temp_directory'] = /tmp
+# globally; the port intentionally has no shared Java temp dir — every
+# GATK/Picard rule creates a per-rule, per-sample scratch dir with
+# `mktemp -d "${TMPDIR:-/tmp}/<rule>.<pair_id>.XXXXXX"` and passes it as
+# `-Djava.io.tmpdir` (cleaned by an EXIT trap).
 
 # Report stages (upstream `stages`): case_report + multiqc are ON in the port
 # default; set run_report = false to match the upstream mini-test default.
@@ -149,7 +152,8 @@ salmon_index = ""
 # matches the six unrolled vcf2maf_rna_* rules in rules/rna/60_vcf2maf_merge.oxoflow)
 rna_caller_list = ["freebayes", "HaplotypeCaller", "lofreq", "Mutect2", "vardict", "varscan2"]
 # TRUST4 (upstream softwares_params[genome].trust4; git-cloned at rule
-# runtime into trust4_dir when trust4_f is missing — not in default stages)
+# runtime into trust4_dir when trust4_f is missing, pinned to tag v1.1.5
+# commit 54967e39f73f393b0c4cab460d45f7133a15518e — not in default stages)
 trust4_dir = "resources/softwares/TRUST4"
 trust4_ref = "resources/softwares/TRUST4/human_IMGT+C.fa"
 trust4_f = "resources/softwares/TRUST4/hg38_bcrtcr.fa"

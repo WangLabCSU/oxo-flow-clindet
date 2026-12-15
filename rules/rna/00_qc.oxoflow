@@ -23,7 +23,7 @@
 #   rna_gtf                       upstream resources[genome].GTF
 #   star_index                    upstream softwares_params[genome].star.index
 #   rsem_index / kallisto_index / salmon_index   (empty in the hg38_chr21 test config)
-#   trust4_ref / trust4_f / trust4_dir           (TRUST4, git-cloned at runtime)
+#   trust4_ref / trust4_f / trust4_dir           (TRUST4, pinned runtime clone)
 #   arriba_blacklist / arriba_known_fusions / arriba_protein_domains / arriba_cytobands
 #   hmftools_ensembl_data_dir     upstream softwares_params[genome].hmftools.purple.ensembl_data_dir
 #   sage_ref_genome_version / sage_coverage_bed / sage_hotspots / sage_panel_bed /
@@ -36,7 +36,7 @@
 #   isofox_mem_mb                 isofox -Xmx (upstream derives it from input bam size)
 #
 # REUSED existing keys: output_dir, genome_version, reference, target_bed,
-#   java_temp_dir, wes_pon, mutect2_germline_vcf, vep_data, vep_cache_version,
+#   wes_pon, mutect2_germline_vcf, vep_data, vep_cache_version,
 #   vep_species, ncbi_build, vep_cache_ready, pair_ids.
 #
 # NEW env files needed (not yet in the port):

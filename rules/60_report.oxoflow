@@ -87,7 +87,9 @@ expand_inputs = [
 output = [ "{config.output_dir}/{config.genome_version}/results/multiqc/filelist.txt" ]
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.run_report)"
 description = "merge per-sample filelists into one (upstream combined_multiqc_prep_multiqc_data)"
-shell = """cat {input} | sort -u > {output[0]}"""
+shell = """set -euo pipefail
+cat {input} | sort -u > {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: combined_multiqc_prep_multiqc_data produced an empty filelist: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
