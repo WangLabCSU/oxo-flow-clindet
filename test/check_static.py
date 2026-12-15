@@ -6,10 +6,34 @@ Python >= 3.6 compatible (the host's system python3 is 3.6).
 """
 from pathlib import Path
 import json
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 ERRORS = []
+
+# Rules that invoke config-only Manta/Strelka workflows (refuse an existing
+# runDir containing runWorkflow.py; all must clear their own tool dir first).
+CONFIG_DIR_RULES = {
+    "call_config_strelka",
+    "call_strelka_manta_germline",
+    "call_strelka_somatic_manta",
+    "call_config_strelka_wgs",
+    "call_strelka_manta_wgs",
+    "call_strelka_somatic_manta_wgs",
+    "unpaired_call_config_strelka",
+    "unpaired_call_strelka_manta",
+    "unpaired_call_config_strelka_rna",
+    "unpaired_call_strelka_manta_rna",
+}
+CONFIG_TOOLS = (
+    "configManta.py",
+    "configureStrelkaGermlineWorkflow.py",
+    "configureStrelkaSomaticWorkflow.py",
+)
 
 
 def check(cond, msg):
@@ -45,6 +69,120 @@ def strip_quotes_and_comments(shell):
     s = re.sub(r"'[^']*'", "", s)
     s = re.sub(r'"[^"]*"', "", s)
     return s
+
+
+CONFIG_STUB = r'''#!/usr/bin/env bash
+set -euo pipefail
+run_dir=""
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "--runDir" ]; then run_dir="$arg"; fi
+  prev="$arg"
+done
+if [ -z "$run_dir" ]; then echo "missing --runDir" >&2; exit 2; fi
+if [ -e "$run_dir/runWorkflow.py" ]; then
+  echo "error: Run directory already contains workflow script file '$run_dir/runWorkflow.py'. Each analysis must be configured in a separate directory." >&2
+  exit 2
+fi
+mkdir -p "$run_dir"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$run_dir/runWorkflow.py"
+chmod +x "$run_dir/runWorkflow.py"
+printf '%s\n' "$(basename "$0")" > "$run_dir/configured"
+'''
+
+
+def render_config_shell(shell, tmpdir, output_dir, pair_id):
+    inputs_dir = tmpdir / "inputs"
+    inputs_dir.mkdir(parents=True, exist_ok=True)
+    outputs_dir = tmpdir / "outputs"
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+
+    def input_path(key):
+        p = inputs_dir / (key + ".bin")
+        if not p.exists():
+            p.write_text("dummy\n")
+        if key == "bed":
+            gz = Path(str(p) + ".gz")
+            tbi = Path(str(p) + ".gz.tbi")
+            gz.write_text("dummy\n")
+            tbi.write_text("dummy\n")
+            os.utime(str(gz), (1000000000, 1000000000))
+            os.utime(str(tbi), (1000000100, 1000000100))
+        return str(p)
+
+    mapping = {
+        "{config.output_dir}": str(output_dir),
+        "{config.genome_version}": "hg38_chr21",
+        "{pair_id}": pair_id,
+        "{effective_threads}": "2",
+    }
+
+    def repl(m):
+        key = m.group(0)
+        if key in mapping:
+            return mapping[key]
+        mi = re.match(r"^\{input\.([A-Za-z0-9_]+)\}$", key)
+        if mi:
+            return input_path(mi.group(1))
+        mo = re.match(r"^\{output\[(\d+)\]\}$", key)
+        if mo:
+            return str(outputs_dir / ("out" + mo.group(1)))
+        return key
+
+    rendered = re.sub(r"\{[A-Za-z0-9_.\[\]]+\}", repl, shell)
+    leftover = re.findall(r"\{[A-Za-z0-9_.\[\]]+\}", rendered)
+    if leftover:
+        raise AssertionError("unresolved placeholders: %r" % leftover)
+    return rendered
+
+
+def check_config_dir_cleanup_mock(rules):
+    """Behavioral mock: pre-existing runDir/runWorkflow.py is cleared before
+    configManta.py / configureStrelka*Workflow.py, and runWorkflow regenerates."""
+    for name in sorted(CONFIG_DIR_RULES):
+        r = rules.get(name)
+        if not r:
+            continue
+        tmp = Path(tempfile.mkdtemp(prefix="clindet-cfgdir-"))
+        try:
+            work = tmp / "work"
+            work.mkdir()
+            out_dir = tmp / "out"
+            out_dir.mkdir()
+            rendered = render_config_shell(r["shell"], tmp, out_dir, "mini")
+            m = re.search(r"(?m)^rm -rf (\S+)$", rendered)
+            if not m:
+                check(False, "%s: mock could not locate rm -rf runDir" % name)
+                continue
+            run_dir = Path(m.group(1))
+            run_dir.mkdir(parents=True, exist_ok=True)
+            (run_dir / "runWorkflow.py").write_text("stale workflow\n")
+            (run_dir / "stale.marker").write_text("stale\n")
+
+            stub_bin = tmp / "stub_bin"
+            stub_bin.mkdir()
+            for tool in CONFIG_TOOLS:
+                p = stub_bin / tool
+                p.write_text(CONFIG_STUB)
+                p.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = str(stub_bin) + ":" + env.get("PATH", "")
+            proc = subprocess.run(
+                ["bash", "-c", rendered], cwd=str(work), env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                universal_newlines=True,
+            )
+            check(proc.returncode == 0,
+                  "%s: stale-runDir mock failed (rc=%d): %s" % (
+                      name, proc.returncode, proc.stderr.strip()[-400:]))
+            check(not (run_dir / "stale.marker").exists(),
+                  "%s: mock stale runDir was not cleared" % name)
+            check((run_dir / "configured").exists(),
+                  "%s: mock config tool was not invoked" % name)
+            check((run_dir / "runWorkflow.py").exists(),
+                  "%s: mock runWorkflow.py was not regenerated" % name)
+        finally:
+            shutil.rmtree(str(tmp), ignore_errors=True)
 
 
 def main():
@@ -192,6 +330,43 @@ def main():
     for name, r in rules.items():
         check("{pair_id}_pass1.log" not in r["block"],
               "%s still references the removed pass1 placeholder" % name)
+
+    # ---- configManta / configureStrelka stale runDir cleanup ------------
+    for name, r in rules.items():
+        if any(tool in r["shell"] for tool in CONFIG_TOOLS):
+            check(name in CONFIG_DIR_RULES,
+                  "%s invokes a config-only Manta/Strelka tool but is not in CONFIG_DIR_RULES" % name)
+    for name in sorted(CONFIG_DIR_RULES):
+        r = rules.get(name)
+        check(r is not None, "missing config-only rule " + name)
+        if not r:
+            continue
+        shell = r["shell"]
+        check(shell.startswith("set -euo pipefail"),
+              "%s lacks set -euo pipefail" % name)
+        rm = re.search(r"(?m)^rm -rf (\S+)$", shell)
+        rd = re.search(r"--runDir (\S+)", shell)
+        check(rm is not None, "%s lacks rm -rf of its tool runDir" % name)
+        check(rd is not None, "%s lacks --runDir" % name)
+        if rm and rd:
+            check(rm.group(1) == rd.group(1),
+                  "%s removes %r but configures --runDir %r" % (
+                      name, rm.group(1), rd.group(1)))
+            check(rm.group(1).startswith("{config.output_dir}/") and
+                  "{pair_id}" in rm.group(1),
+                  "%s runDir operand is not pair-scoped under output_dir: %r" % (
+                      name, rm.group(1)))
+            placeholders = set(re.findall(
+                r"\{(config\.[a-z_]+|pair_id)\}", rm.group(1)))
+            check(placeholders <= {"config.output_dir", "config.genome_version", "pair_id"},
+                  "%s runDir operand uses unexpected placeholders: %s" % (
+                      name, sorted(placeholders)))
+            tool_pos = min([shell.find(t) for t in CONFIG_TOOLS if t in shell] or [-1])
+            check(tool_pos > 0 and shell.find("rm -rf") < tool_pos,
+                  "%s must rm the stale runDir before invoking the config tool" % name)
+            check(rm.group(1) + "/runWorkflow.py" in shell,
+                  "%s does not run runWorkflow.py from the cleaned runDir" % name)
+    check_config_dir_cleanup_mock(rules)
 
     # ---- fixture size (no multi-MB committed references) -----------------
     big = ROOT / "test/fixtures/refs/annotations/1000G_phase1.snps.high_confidence.hg38_chr21.vcf.gz"

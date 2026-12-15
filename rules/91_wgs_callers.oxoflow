@@ -36,6 +36,8 @@ output = [
 resources = { threads = 20 }
 description = "configManta.py whole-genome tumor/normal (upstream WGS call_config_strelka — no --exome/--callRegions, emits somaticSV)"
 shell = """set -euo pipefail
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
 configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""
@@ -59,6 +61,8 @@ output = [
 resources = { threads = 8 }
 description = "configureStrelkaGermlineWorkflow on BOTH bams (upstream WGS call_strelka_manta — the WES branch takes the normal only)"
 shell = """set -euo pipefail
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
 configureStrelkaGermlineWorkflow.py --bam {input.Tum} --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
@@ -97,6 +101,8 @@ output = [
 resources = { threads = 8 }
 description = "configureStrelkaSomaticWorkflow whole-genome (upstream WGS call_strelka_somatic_manta — no --callRegions)"
 shell = """set -euo pipefail
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
 configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""

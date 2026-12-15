@@ -26,6 +26,8 @@ if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -n
     bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
 configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
@@ -54,6 +56,8 @@ if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -n
     bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
 configureStrelkaGermlineWorkflow.py --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta --callRegions {input.bed}.gz
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
@@ -101,6 +105,8 @@ if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -n
     bgzip -kc {input.bed} > {input.bed}.gz
     tabix -p bed {input.bed}.gz
 fi
+# config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
+rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
 configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta --callRegions {input.bed}.gz
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""
