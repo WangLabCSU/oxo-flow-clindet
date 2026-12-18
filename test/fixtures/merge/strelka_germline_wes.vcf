@@ -1,0 +1,9 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=NOTE,Number=1,Type=String,Description="TUMOR NORMAL words must survive">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AU,Number=2,Type=Integer,Description="A counts">
+##FORMAT=<ID=CU,Number=2,Type=Integer,Description="C counts">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	mini_NC
+chr21	123	.	A	G	42.5	PASS	NOTE=TUMOR_ANNOTATION;NORMAL_FLAG=1	GT:AU:CU	0/1:10,20:5,3

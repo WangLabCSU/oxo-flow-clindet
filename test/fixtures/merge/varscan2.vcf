@@ -1,0 +1,16 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count in genotypes">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Total number of alleles">
+##INFO=<ID=STR,Number=A,Type=String,Description="Per-alt string annotation">
+##INFO=<ID=SOMATIC,Number=0,Type=Flag,Description="Indicates if record is a somatic mutation">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype quality">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=RD,Number=1,Type=Integer,Description="Reference depth">
+##FORMAT=<ID=AD,Number=1,Type=Integer,Description="Variant allele depth">
+##FORMAT=<ID=FREQ,Number=1,Type=String,Description="Variant allele frequency">
+##FORMAT=<ID=DP4,Number=1,Type=String,Description="Strand counts">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	NORMAL	TUMOR
+chr21	800	.	T	C	45	PASS	AC=1;AN=4;STR=vs;SOMATIC	GT:GQ:DP:RD:AD:FREQ:DP4	0/0:99:30:30:0:0%:10,20,0,0	0/1:99:20:14:6:30%:5,9,2,4

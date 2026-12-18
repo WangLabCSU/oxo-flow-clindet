@@ -1,0 +1,18 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count in genotypes">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Total number of alleles">
+##INFO=<ID=STR,Number=A,Type=String,Description="Per-alt string annotation">
+##INFO=<ID=STATUS,Number=1,Type=String,Description="VarDict somatic status">
+##INFO=<ID=SSF,Number=1,Type=Float,Description="VarDict strand bias">
+##INFO=<ID=TYPE,Number=1,Type=String,Description="VarDict variant type">
+##INFO=<ID=VD,Number=1,Type=Integer,Description="VarDict variant depth">
+##INFO=<ID=SAMPLE,Number=1,Type=String,Description="VarDict sample">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	mini_T	mini_NC
+chr21	500	.	A	G,T	90	PASS	AC=1,0;AN=4;STR=v1,v2;STATUS=StrongSomatic;SSF=0.01;TYPE=SNV;VD=12;SAMPLE=mini_T	GT:AD:DP	1/2:8,12,0:20	0/0:20,0,0:20
+chr21	900	.	C	T	70	PASS	AC=1;AN=4;STR=v3;STATUS=LikelySomatic;SSF=0.02;TYPE=SNV;VD=10;SAMPLE=mini_T	GT:AD:DP	0/1:10,10:20	0/0:20,0:20
+chr21	1000	.	A	C	55	PASS	AC=1;AN=4;STR=v4;STATUS=StrongSomatic;SSF=0.03;TYPE=SNV;VD=6;SAMPLE=mini_T	GT:AD:DP	0/1:14,6:20	0/0:20,0:20

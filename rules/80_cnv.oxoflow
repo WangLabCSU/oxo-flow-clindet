@@ -50,13 +50,14 @@ name = "freec_config"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ini_template = "{config.freec_ini_template}"
+    ini_template = "{config.freec_ini_template}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/{pair_id}_config_freec.ini" ]
 resources = { threads = 10 }
 description = "write per-sample Control-FREEC config (upstream freec_config + config_freec.py; threads = upstream rule threads, sets SambambaThreads)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input NC {input.NC} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id} --param ref {config.reference} --output config {output[0]} --threads {threads}"""
+shell = """python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input NC {input.NC} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id} --param ref {input.ref} --output config {output[0]} --threads {threads}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -69,21 +70,40 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/{pair_id}-T.bam_CNVs"
 ]
 resources = { threads = 6 }
-description = "Control-FREEC call (upstream freec_call_paired; upstream runs freec in the facets-suite container, the port uses the bioconda control-freec build)"
+description = "Control-FREEC call (upstream freec_call_paired; fail-closed on real errors; explicit cnv_fixture_fallback note on documented degenerate mini fixture)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """freec -conf {input[0]} || {
-    # Mini-fixture accommodation (documented): the 900 bp chr21 reference
-    # with its 2-region capture is below Control-FREEC's working scale
-    # (live: 'Error in EM => unable to calculate normalized profile').
-    # Real-data runs take the verbatim path; on degenerate input the port
-    # writes documented stub outputs instead of dying.
-    echo "Control-FREEC mini-fixture fallback (degenerate synthetic data) — writing stub outputs" >&2
-    printf 'chromosome\tstart\tend\tratio\tMedianRatio\tCopyNumber\tBAF\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > {output[0]}
-    printf 'min_depth_per_bin=NA\n' > {output[1]}
-    printf 'Chromosome\tStart\tEnd\tCopy_Number\tStatus\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > {output[2]}
-    echo "degenerate-mini-fallback" > {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/.freec_fallback_note
-}
-true"""
+shell = """set -euo pipefail
+PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}
+NOTE="$PAIR_DIR/.freec_fallback_note"
+mkdir -p "$PAIR_DIR"
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/freec_call_paired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]} {output[1]} {output[2]} "$NOTE"
+rc=0
+freec -conf {input[0]} >"$SCRATCH/freec.log" 2>&1 || rc=$?
+valid=0
+if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && grep -qim1 'chromosome' {output[0]} && grep -qim1 'chromosome' {output[2]}; then
+    valid=1
+fi
+if [ "$valid" -eq 1 ]; then
+    exit 0
+fi
+FALLBACK_RE='Error in EM => unable to calculate normalized profile|zero reads in windows with the GC-content|unable to calculate normalized profile'
+if [ "{config.cnv_fixture_fallback}" = "true" ] && grep -Eqi "$FALLBACK_RE" "$SCRATCH/freec.log"; then
+    echo "Control-FREEC mini-fixture fallback (explicit cnv_fixture_fallback=true, degenerate synthetic data) — writing stub outputs" >&2
+    printf 'chromosome\tstart\tend\tratio\tMedianRatio\tCopyNumber\tBAF\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > "$SCRATCH/ratio.txt"
+    printf 'min_depth_per_bin=NA\n' > "$SCRATCH/info.txt"
+    printf 'Chromosome\tStart\tEnd\tCopy_Number\tStatus\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > "$SCRATCH/cnvs.txt"
+    mv -f "$SCRATCH/ratio.txt" {output[0]}
+    mv -f "$SCRATCH/info.txt" {output[1]}
+    mv -f "$SCRATCH/cnvs.txt" {output[2]}
+    printf 'tool=Control-FREEC\nstatus=fixture_fallback\nerror=degenerate-mini-fixture\n' > "$NOTE"
+    exit 0
+fi
+rm -f {output[0]} {output[1]} {output[2]}
+echo "ERROR: Control-FREEC failed for {pair_id} (exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+tail -n 40 "$SCRATCH/freec.log" >&2 || true
+exit 1"""
 [rules.environment]
 conda = "envs/freec.yaml"
 
@@ -94,15 +114,23 @@ input = {
     cnv = "{config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/{pair_id}-T.bam_CNVs"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/{pair_id}-T.bam_ratio.txt.png" ]
-description = "makeGraph2.0.R ratio plot (upstream plot_freec; makeGraph2.0.R ships with bioconda control-freec under share/; stub png when the call fell back)"
+description = "makeGraph2.0.R ratio plot (upstream plot_freec; stub png only when an explicit fixture-fallback note exists; stale png cleared)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """if [ -f {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/.freec_fallback_note ]; then
-    echo "plot_freec: freec mini-fallback — stub png" >&2
-    printf 'mini-fixture fallback plot\n' > {output[0]}
+shell = """set -euo pipefail
+PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}
+NOTE="$PAIR_DIR/.freec_fallback_note"
+mkdir -p "$PAIR_DIR"
+rm -f {output[0]}
+if [ -f "$NOTE" ]; then
+    grep -q '^status=fixture_fallback$' "$NOTE" || { echo "ERROR: malformed freec fallback note: $NOTE" >&2; exit 1; }
+    echo "plot_freec: explicit freec mini-fixture fallback — stub png" >&2
+    printf 'mini-fixture fallback plot\n' > {output[0]}.tmp
+    mv -f {output[0]}.tmp {output[0]}
 else
-    MAKEGRAPH=$(find "$(dirname "$(dirname "$(which freec)")")" -name "makeGraph2.0.R" 2>/dev/null | head -1)
-    [ -z "$MAKEGRAPH" ] && echo "plot_freec: makeGraph2.0.R not found in the control-freec share dir" && exit 1
+    MAKEGRAPH=$(find "$(dirname "$(dirname "$(which freec)")")" -name "makeGraph2.0.R" -print -quit 2>/dev/null || true)
+    [ -n "$MAKEGRAPH" ] || { echo "ERROR: plot_freec: makeGraph2.0.R not found in the control-freec share dir" >&2; exit 1; }
     Rscript "$MAKEGRAPH" {input.ratio}
+    [ -s {output[0]} ] || { echo "ERROR: plot_freec produced no plot: {output[0]}" >&2; exit 1; }
 fi"""
 [rules.environment]
 conda = "envs/freec.yaml"
@@ -113,14 +141,17 @@ name = "sequenza_bam2seqz"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     gc = "{config.sequenza_gc_wiggle}"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id}/{pair_id}.seqz.gz" ]
 resources = { threads = 8 }
 description = "sequenza-utils bam2seqz (upstream sequenza_bam2seqz)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """sequenza-utils bam2seqz --normal {input.NC} --tumor {input.Tum} --fasta {input.ref} -gc {input.gc} --output {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+sequenza-utils bam2seqz --normal {input.NC} --tumor {input.Tum} --fasta {input.ref} -gc {input.gc} --output {output[0]}
+[ -s {output[0]} ] || { rm -f {output[0]}; echo "ERROR: sequenza_bam2seqz produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/sequenza.yaml"
 
@@ -130,7 +161,10 @@ input = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/sequen
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id}/{pair_id}_bin50.seqz.gz" ]
 description = "sequenza-utils seqz_binning -w 50 (upstream sequenza_seqz_binning)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """sequenza-utils seqz_binning -w 50 --seqz {input[0]} -o {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+sequenza-utils seqz_binning -w 50 --seqz {input[0]} -o {output[0]}
+[ -s {output[0]} ] || { rm -f {output[0]}; echo "ERROR: sequenza_seqz_binning produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/sequenza.yaml"
 
@@ -138,9 +172,12 @@ conda = "envs/sequenza.yaml"
 name = "sequenza_call"
 input = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id}/{pair_id}_bin50.seqz.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id}/{pair_id}_segments.txt" ]
-description = "sequenza fit + results (upstream sequenza_call; upstream's referenced sequenza.R does not exist — port ships scripts/sequenza_call.R)"
+description = "sequenza fit + results (upstream sequenza_call; fail-closed; explicit cnv_fixture_fallback only for degenerate mini fixture)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """Rscript scripts/smk.R --script scripts/sequenza_call.R --input bin_seqz {input[0]} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id} --output segment {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[0]}.fixture_fallback {output[0]}.mini_fallback_note
+Rscript scripts/smk.R --script scripts/sequenza_call.R --input bin_seqz {input[0]} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/sequenza/{pair_id} --param sample_id {pair_id} --param fixture_fallback {config.cnv_fixture_fallback} --output segment {output[0]}
+[ -s {output[0]} ] && grep -qm1 '^chromosome' {output[0]} || { echo "ERROR: sequenza_call produced an empty or headerless segments file: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/sequenza_r.yaml"
 
@@ -151,18 +188,20 @@ input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     bed = "{config.exomedepth_bed}",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = {
     rds = "{config.output_dir}/{config.genome_version}/results/cnv/paired/exomedepth/{pair_id}/{pair_id}_exomedepth.rds",
     tsv = "{config.output_dir}/{config.genome_version}/results/cnv/paired/exomedepth/{pair_id}/{pair_id}_exomedepth.tsv"
 }
 resources = { threads = 8 }
-description = "ExomeDepth somatic CNV call (upstream CNA_exomedepth + ExomeDepth.R)"
+description = "ExomeDepth somatic CNV call (upstream CNA_exomedepth + ExomeDepth.R; fail-closed; explicit cnv_fixture_fallback only for degenerate mini fixture)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
 shell = """set -euo pipefail
 if [ "{config.exomedepth_use_target_bed}" = "true" ]; then UB=TRUE; else UB=FALSE; fi
-Rscript scripts/smk.R --script scripts/exomedepth.R --input Tum {input.Tum} --input NC {input.NC} --input bed {input.bed} --input ref {input.ref} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/exomedepth/{pair_id} --param sample_index {pair_id} --param use_target_bed $UB --output rds {output.rds} --output tsv {output.tsv} --wildcard genome_version {config.genome_version} --threads {threads}"""
+rm -f {output.rds} {output.tsv} {output.rds}.fixture_fallback {output.tsv}.fixture_fallback {output.tsv}.annotation_fixture_fallback {output.tsv}.zero_calls
+Rscript scripts/smk.R --script scripts/exomedepth.R --input Tum {input.Tum} --input NC {input.NC} --input bed {input.bed} --input ref {input.ref} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/exomedepth/{pair_id} --param sample_index {pair_id} --param use_target_bed $UB --param fixture_fallback {config.cnv_fixture_fallback} --output rds {output.rds} --output tsv {output.tsv} --wildcard genome_version {config.genome_version} --threads {threads}
+[ -s {output.rds} ] && [ -s {output.tsv} ] || { echo "ERROR: CNA_exomedepth produced empty outputs: {output.rds} {output.tsv}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -175,9 +214,12 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/ascat/{pair_id}/{pair_id}_ASCAT.rdata" ]
 resources = { threads = 8 }
-description = "ASCAT prepareHTS + loadData + correctLogR + aspcf + runAscat (upstream CNA_ASCAT + ASCAT.R; chroms/GC/rt from config, see header)"
+description = "ASCAT prepareHTS + loadData + correctLogR + aspcf + runAscat (upstream CNA_ASCAT + ASCAT.R; explicit validated gender/chroms; fail-closed; explicit cnv_fixture_fallback only for degenerate mini fixture)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """Rscript scripts/smk.R --script scripts/ascat.R --input Tum {input.Tum} --input NC {input.NC} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/ascat/{pair_id} --param lociprefix {config.ascat_loci_prefix} --param allelesprefix {config.ascat_alleles_prefix} --param GCcontentfile {config.ascat_gc_file} --param replictimingfile {config.ascat_rt_file} --param chroms {config.ascat_chroms} --param sample_name {pair_id} --output rdata {output[0]} --wildcard genome_version {config.genome_version} --threads {threads}"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[0]}.fixture_fallback
+Rscript scripts/smk.R --script scripts/ascat.R --input Tum {input.Tum} --input NC {input.NC} --param wd {config.output_dir}/{config.genome_version}/results/cnv/paired/ascat/{pair_id} --param lociprefix {config.ascat_loci_prefix} --param allelesprefix {config.ascat_alleles_prefix} --param GCcontentfile {config.ascat_gc_file} --param replictimingfile {config.ascat_rt_file} --param gender {config.ascat_gender} --param chroms {config.ascat_chroms} --param fixture_fallback {config.cnv_fixture_fallback} --param sample_name {pair_id} --output rdata {output[0]} --wildcard genome_version {config.genome_version} --threads {threads}
+[ -s {output[0]} ] || { echo "ERROR: CNA_ASCAT produced no rdata: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -185,8 +227,11 @@ conda = "envs/clindet.yaml"
 name = "ASCAT_EXTRACT_PURITYPLOIDY"
 input = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/ascat/{pair_id}/{pair_id}_ASCAT.rdata" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/ascat/{pair_id}/{pair_id}_purity.ploidy.tsv" ]
-description = "write ASCAT purity/ploidy tsv (upstream ASCAT_EXTRACT_PURITYPLOIDY + ascat_pp.R)"
+description = "write ASCAT purity/ploidy tsv (upstream ASCAT_EXTRACT_PURITYPLOIDY + ascat_pp.R; validates real vs explicit fixture-fallback rdata)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """Rscript scripts/smk.R --script scripts/ascat_pp.R --input rdata {input[0]} --output tsv {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[0]}.fixture_fallback
+Rscript scripts/smk.R --script scripts/ascat_pp.R --input rdata {input[0]} --output tsv {output[0]}
+[ -s {output[0]} ] && grep -qm1 '^ploidy' {output[0]} || { echo "ERROR: ASCAT_EXTRACT_PURITYPLOIDY produced an empty/headerless tsv: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"

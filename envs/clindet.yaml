@@ -1,36 +1,39 @@
-# Ported verbatim from upstream envs/clindet.yaml (pins preserved; snakemake
-# plugins dropped — the port runs natively under oxo-flow).
+# Ported from upstream envs/clindet.yaml (snakemake plugins dropped — the
+# port runs natively under oxo-flow). Live-audit fix: every direct dependency
+# is pinned to the exact versions in the live-verified 2026-12 environment
+# (clindet-4b75028d on the bench host) instead of upstream's ranges/floating
+# names, so a rebuild is reproducible and tool behavior cannot drift silently.
 name: clindet
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - ascat>=3.2.0
-  - bcftools>=1.22
-  - r-base
-  - r-tidyverse
-  - cancerit-allelecount
-  - bwa>=0.7.18
-  - bwidget>=1.9.14
-  - bzip2
-  - htslib
-  - python
-  - samtools
+  - ascat=3.2.0
+  - bcftools=1.25
+  - r-base=4.4.1
+  - r-tidyverse=2.0.0
+  - cancerit-allelecount=4.3.0
+  - bwa=0.7.19
+  - bwidget=1.10.1
+  - bzip2=1.0.8
+  - htslib=1.24
+  - python=3.13.16
+  - samtools=1.24
   - varscan=2.4.6
-  - vcflib
-  - vcftools
-  - picard
-  - ucsc-fasplit
-  - bedtools
-  - fastp
-  - r-exomedepth
-  - r-r.utils
-  - configparser
-  - sra-tools
-  - pysam
-  - pip
-  - ca-certificates
-  - bioconductor-tximport
+  - vcflib=1.0.15
+  - vcftools=0.1.14
+  - picard=3.5.0
+  - ucsc-fasplit=482
+  - bedtools=2.31.1
+  - fastp=1.4.0
+  - r-exomedepth=1.1.18
+  - r-r.utils=2.13.0
+  - configparser=7.3.0
+  - sra-tools=3.4.1
+  - pysam=0.24.0
+  - pip=26.3.1
+  - ca-certificates=2026.11.20
+  - bioconductor-tximport=1.34.0
   # upstream env lacks cyvcf2 although its delly2bnd rule (WGS SV, conda
   # clindet_main) imports it — upstream bug, fixed here
-  - cyvcf2
+  - cyvcf2=0.34.0

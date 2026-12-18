@@ -53,7 +53,7 @@ name = "SplitNCigarReads"
 when = "config.run_type == 'rna'"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.rmdep.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam" ]
 resources = { threads = 10 }
@@ -62,6 +62,8 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/SplitNCigarReads.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk SplitNCigarReads -R {input.ref} -I {input.bam} -O {output[0]}"""
+rm -f {output[0]}
+gatk SplitNCigarReads -R {input.ref} -I {input.bam} -O {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: SplitNCigarReads produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"

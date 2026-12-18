@@ -27,20 +27,29 @@ name = "STAR_isofox_map"
 when = "config.run_type == 'rna'"
 input = {
     R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}"
+    R2 = "{config.rna_fastq_r2}",
+    index = "{config.output_dir}/{config.genome_version}/results/ref/STAR_index/.complete"
 }
 output = {
     bam = "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/{pair_id}.sorted.bam",
     unsort_bam = "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/Aligned.out.bam"
 }
 resources = { threads = 10, memory = "3000M" }
-description = "STAR re-alignment with isofox-specific flags + addreplacerg + sort (upstream STAR_isofox_map)"
+description = "STAR re-alignment with isofox-specific flags + addreplacerg + sort (upstream STAR_isofox_map; shared read-only index)"
 shell = """set -euo pipefail
-STAR --genomeDir {config.star_index} --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/ --outReadsUnmapped Fastx --sjdbGTFfile {config.rna_gtf} --outSAMunmapped Within --outBAMcompression 0 --outSAMattributes All --outFilterMultimapNmax 10 --outFilterMismatchNmax 3 --limitOutSJcollapsed 3000000 --chimSegmentMin 10 --chimOutType WithinBAM SoftClip --chimJunctionOverhangMin 10 --chimSegmentReadGapMax 3 --chimScoreMin 1 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --outFilterScoreMinOverLread 0.33 --outFilterMatchNminOverLread 0.33 --outFilterMatchNmin 35 --alignSplicedMateMapLminOverLmate 0.33 --alignSplicedMateMapLmin 35 --alignSJstitchMismatchNmax 5 -1 5 5 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
-samtools addreplacerg -@ {threads} -r 'ID:{pair_id}' -r 'PL:ILLUMINA.NovaSeq' -r 'LB:RNA-Seq' -r 'SM:{pair_id}' -o {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/addRG.bam {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/Aligned.out.bam
-samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/addRG.bam
+IDX_DIR={config.output_dir}/{config.genome_version}/results/ref/STAR_index
+OUT_DIR={config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}
+rm -f {output.bam} {output.unsort_bam} "$OUT_DIR/addRG.bam"
+mkdir -p "$OUT_DIR"
+[ -s "$IDX_DIR/genomeParameters.txt" ] || { echo "ERROR: STAR index not ready: $IDX_DIR" >&2; exit 1; }
+STAR --genomeDir "$IDX_DIR" --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix "$OUT_DIR/" --outReadsUnmapped Fastx --sjdbGTFfile {config.rna_gtf} --outSAMunmapped Within --outBAMcompression 0 --outSAMattributes All --outFilterMultimapNmax 10 --outFilterMismatchNmax 3 --limitOutSJcollapsed 3000000 --chimSegmentMin 10 --chimOutType WithinBAM SoftClip --chimJunctionOverhangMin 10 --chimSegmentReadGapMax 3 --chimScoreMin 1 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --outFilterScoreMinOverLread 0.33 --outFilterMatchNminOverLread 0.33 --outFilterMatchNmin 35 --alignSplicedMateMapLminOverLmate 0.33 --alignSplicedMateMapLmin 35 --alignSJstitchMismatchNmax 5 -1 5 5 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
+[ -s "$OUT_DIR/Aligned.out.bam" ] || { echo "ERROR: STAR_isofox_map produced no Aligned.out.bam" >&2; exit 1; }
+samtools addreplacerg -@ {threads} -r 'ID:{pair_id}' -r 'PL:ILLUMINA.NovaSeq' -r 'LB:RNA-Seq' -r 'SM:{pair_id}' -o "$OUT_DIR/addRG.bam" "$OUT_DIR/Aligned.out.bam"
+samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} "$OUT_DIR/addRG.bam"
 samtools index {output.bam}
-rm {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/addRG.bam"""
+[ -s {output.bam} ] || { echo "ERROR: STAR_isofox_map sorted BAM is empty: {output.bam}" >&2; exit 1; }
+rm -f "$OUT_DIR/addRG.bam"
+"""
 [rules.environment]
 conda = "envs/rsem.yaml"
 
@@ -49,7 +58,7 @@ name = "isofox_call"
 when = "config.run_type == 'rna'"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/{pair_id}.sorted.bam",
-    ref_genome = "{config.reference}"
+    ref_genome = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/{pair_id}.isf.fusions.csv",
@@ -57,6 +66,9 @@ output = [
 ]
 resources = { threads = 10 }
 description = "isofox transcript counts + fusions (upstream isofox_call; needs the hmftools ensembl_data_dir resource tree)"
-shell = """isofox -Xms{config.isofox_mem_mb}m -Xmx{config.isofox_mem_mb}m -sample {pair_id} -functions "TRANSCRIPT_COUNTS;ALT_SPLICE_JUNCTIONS;FUSIONS" -ref_genome_version {config.sage_ref_genome_version} -bam_file {input.bam} -ref_genome {input.ref_genome} -ensembl_data_dir {config.hmftools_ensembl_data_dir} -output_dir {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id} -threads {threads}"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[1]}
+isofox -Xms{config.isofox_mem_mb}m -Xmx{config.isofox_mem_mb}m -sample {pair_id} -functions "TRANSCRIPT_COUNTS;ALT_SPLICE_JUNCTIONS;FUSIONS" -ref_genome_version {config.sage_ref_genome_version} -bam_file {input.bam} -ref_genome {input.ref_genome} -ensembl_data_dir {config.hmftools_ensembl_data_dir} -output_dir {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id} -threads {threads}
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: isofox produced no outputs: {output[0]} {output[1]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/hmftools.yaml"

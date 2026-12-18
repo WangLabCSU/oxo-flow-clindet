@@ -1,0 +1,7 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Total alleles">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+chr21	1200	.	A	T	33	PASS	AC=1;AN=2

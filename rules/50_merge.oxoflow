@@ -18,7 +18,7 @@ expand_inputs = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/merge/{pair_id}.vcf" ]
 description = "merge per-caller normalized VCFs (upstream merge_paired_vcf + merge_caller_vcfs.py)"
-shell = """python3 scripts/smk.py --script scripts/merge_caller_vcfs.py --input vcfs {input} --param dir {config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id} --output merged_vcf {output[0]}"""
+shell = """python3 scripts/smk.py --script scripts/merge_caller_vcfs.py --input vcfs {input} --param tumor_sample {pair_id}_T --param normal_sample {pair_id}_NC --param dir {config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id} --output merged_vcf {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

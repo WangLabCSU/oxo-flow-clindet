@@ -17,12 +17,12 @@ name = "vcf_norm_Mutect2"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/Mutect2.vcf" ]
 description = "bcftools norm + filter FILTER=PASS (upstream filter for mutect2)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
+bcftools norm -f {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_Mutect2 produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -33,22 +33,24 @@ name = "vcf_norm_vardict"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/vardict.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/vardict.vcf" ]
-description = "vardict special path: add contig header from .fai, norm + FILTER=PASS (upstream vcf_norm vardict branch)"
+description = "vardict special path: add contig header from output-staged .fai, norm + FILTER=PASS (upstream vcf_norm vardict branch; never writes beside reference)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/vcf_norm_vardict.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
-if [ ! -s {config.reference}.fai ]; then
-    samtools faidx {config.reference}
-fi
+[ -s {input[2]} ] || { echo "ERROR: staged reference .fai missing: {input[2]}" >&2; exit 1; }
+rm -f {output[0]}
 contig_header="$SCRATCH/contigs.header"
 tmp_vcf="$SCRATCH/with_contig.vcf"
-awk 'BEGIN{OFS=""}{print "##contig=<ID="$1",length="$2">"}' {config.reference}.fai > "$contig_header"
+out_tmp="$SCRATCH/vardict.vcf"
+awk 'BEGIN{OFS=""}{print "##contig=<ID="$1",length="$2">"}' {input[2]} > "$contig_header"
 bcftools annotate --header-lines "$contig_header" {input[0]} -Ov -o "$tmp_vcf"
-bcftools norm -f {config.reference} "$tmp_vcf" -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
-[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_vardict produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
+bcftools norm -f {input[1]} "$tmp_vcf" -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o "$out_tmp"
+[ -s "$out_tmp" ] && grep -q '^#CHROM' "$out_tmp" || { echo "ERROR: vcf_norm_vardict produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv -f "$out_tmp" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -58,12 +60,12 @@ name = "vcf_norm_varscan2"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/varscan2.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/varscan2.vcf" ]
 description = "bcftools norm + filter FILTER=PASS (upstream default filter)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
+bcftools norm -f {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_varscan2 produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -74,13 +76,23 @@ name = "vcf_norm_muse"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/muse.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    "{config.target_bed}"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/muse.vcf" ]
-description = "bcftools norm + exclude Tier5 (upstream filter for muse)"
+description = "bcftools norm + exclude Tier5; WES additionally restricts records to target BED with bcftools view -T (MuSE 2.1.2 has no -l/region option — verified against the CLI)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -e 'FILTER~"Tier5"' -Ov -o {output[0]}
-[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_muse produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/vcf_norm_muse.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]}
+if [ "{config.run_type}" = "wes" ]; then
+    [ -s {input[2]} ] || { echo "ERROR: WES MuSE target BED missing: {input[2]}" >&2; exit 1; }
+    bcftools view -T {input[2]} {input[0]} -Ou | bcftools norm -f {input[1]} -Ou | bcftools view -e 'FILTER~"Tier5"' -Ov -o "$SCRATCH/muse.vcf"
+else
+    bcftools norm -f {input[1]} {input[0]} -Ou | bcftools view -e 'FILTER~"Tier5"' -Ov -o "$SCRATCH/muse.vcf"
+fi
+[ -s "$SCRATCH/muse.vcf" ] && grep -q '^#CHROM' "$SCRATCH/muse.vcf" || { echo "ERROR: vcf_norm_muse produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv -f "$SCRATCH/muse.vcf" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -90,12 +102,12 @@ name = "vcf_norm_HaplotypeCaller"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/HaplotypeCaller.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_norm/paired/{pair_id}/HaplotypeCaller.vcf" ]
 description = "bcftools norm + filter QUAL >= 30 (upstream filter for haplotypecaller)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -i 'QUAL >= 30' -Ov -o {output[0]}
+bcftools norm -f {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input[0]} -Ou | bcftools view -i 'QUAL >= 30' -Ov -o {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_HaplotypeCaller produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -106,12 +118,12 @@ name = "vcf_norm_germline_strelkamanta"
 when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline_norm/paired/{pair_id}/strelkamanta.vcf" ]
 description = "germline bcftools norm + FILTER=PASS (upstream default filter)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
+bcftools norm -f {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input[0]} -Ou | bcftools view -i 'FILTER="PASS"' -Ov -o {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_germline_strelkamanta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -122,12 +134,12 @@ name = "vcf_norm_germline_caveman"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/caveman.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline_norm/paired/{pair_id}/caveman.vcf" ]
 description = "germline bcftools norm + caveman filter (upstream filter for caveman)"
 shell = """set -euo pipefail
-bcftools norm -f {config.reference} {input[0]} -Ou | bcftools view -i 'FILTER="PASS" || (FILTER="." && DP>30)' -Ov -o {output[0]}
+bcftools norm -f {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input[0]} -Ou | bcftools view -i 'FILTER="PASS" || (FILTER="." && DP>30)' -Ov -o {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vcf_norm_germline_caveman produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"

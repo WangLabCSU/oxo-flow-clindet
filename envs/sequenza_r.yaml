@@ -3,10 +3,11 @@
 # gc.sample.stats passes `parallel` to iotools::chunk.apply, which only
 # accepts CH.PARALLEL (live: "unused argument (parallel = N)"); worked
 # around by a documented chunk.apply shim in scripts/sequenza_call.R.
+# Pinned to the live-verified host build.
 name: sequenza_r
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - r-sequenza>=3.0.0
-  - r-base
+  - r-sequenza=3.0.0
+  - r-base=4.4.3
