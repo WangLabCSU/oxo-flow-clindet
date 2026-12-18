@@ -64,4 +64,4 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk SplitNCigarReads -R {input.ref} -I {input.bam} -O {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"

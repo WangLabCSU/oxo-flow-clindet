@@ -66,11 +66,12 @@ known_sites2 = "test/fixtures/refs/annotations/known_sites2.mini.vcf.gz"
 # Caller lists (upstream run_params)
 somatic_caller_list = ["HaplotypeCaller", "vardict", "varscan2", "muse", "Mutect2"]
 germ_caller_list = ["strelkamanta", "caveman"]
-# CaVEMan skip gate (default off, matching upstream): cgpcavemanwrapper
-# 1.15.3 has no bioconda/conda-forge package and needs docker/singularity;
-# hosts without those runtimes (the live-test bench) can pass
-# skip_caveman = true to drop the CM_* rules and their downstream
-# vcf_norm/vcf2maf/merge consumers from the DAG.
+# CaVEMan skip gate (default off, matching upstream): the CaVEMan rules use
+# envs/caveman.yaml; cgpCaVEManWrapper/cgpCaVEManPostProcessing/CaVEMan have
+# no bioconda/conda-forge packages and are built from pinned upstream sources
+# by envs/caveman.post-deploy.sh. Hosts that have not run that step (e.g. the
+# live-test bench) can pass skip_caveman = true to drop the CM_* rules and
+# their downstream vcf_norm/vcf2maf/merge consumers from the DAG.
 skip_caveman = false
 # Tumor-only callers (upstream run_params.tumor_only_caller; upstream default
 # is [sage] — needs the custom hmftools container, so the port defaults to
@@ -160,8 +161,12 @@ trust4_f = "resources/softwares/TRUST4/hg38_bcrtcr.fa"
 # Arriba databases (upstream softwares_params[genome].arriba.database).
 # Mini-test: blacklist + mini known_fusions/protein_domains/cytobands are
 # local files matching the 922 bp fixture reference (the whole-genome DBs
-# in the uhrigs/arriba:2.4.0 image fail to parse against it, observed live).
-# Real hg38 runs keep the container paths; the mini DBs mirror the formats 1:1.
+# shipped in envs/arriba.yaml fail to parse against it, observed live).
+# Real hg38 runs point these keys at the conda package's database directory
+# ($CONDA_PREFIX/var/lib/arriba/blacklist_hg38_GRCh38_v2.4.0.tsv.gz,
+# known_fusions_hg38_GRCh38_v2.4.0.tsv.gz,
+# protein_domains_hg38_GRCh38_v2.4.0.gff3,
+# cytobands_hg38_GRCh38_v2.4.0.tsv); the mini DBs mirror the formats 1:1.
 arriba_blacklist = "test/fixtures/refs/annotations/arriba_blacklist.tsv"
 arriba_known_fusions = "test/fixtures/refs/annotations/arriba_known_fusions_mini.tsv.gz"
 arriba_protein_domains = "test/fixtures/refs/annotations/arriba_protein_domains_mini.gff3"
