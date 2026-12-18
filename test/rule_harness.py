@@ -118,13 +118,13 @@ def render_rule(rules, name, config=None, pair_id="mini", inputs=None,
             return str(resolve_output(int(m.group(1))))
         return key
 
-    rendered = re.sub(r"\{[A-Za-z0-9_.\[\]]+\}", repl, shell)
+    rendered = re.sub(r"(?<!\$)\{[A-Za-z0-9_.\[\]]+\}", repl, shell)
     # The engine parses rule shells as TOML long strings, where \\t/\\n in
     # the source become \t/\n before bash sees them. Mirror that here.
     rendered = rendered.replace("\\\\", "\\")
     # output_dir often appears as a literal prefix in derived paths
     rendered = rendered.replace("OUTPUT_DIR", str(cfg["output_dir"]))
-    leftover = re.findall(r"\{[A-Za-z0-9_.\[\]]+\}", rendered)
+    leftover = re.findall(r"(?<!\$)\{[A-Za-z0-9_.\[\]]+\}", rendered)
     if leftover:
         raise AssertionError("unresolved placeholders for %s: %r" % (name, leftover))
     return rendered, cfg

@@ -5,10 +5,12 @@
 ##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count in genotypes">
 ##INFO=<ID=AN,Number=1,Type=Integer,Description="Total number of alleles">
 ##INFO=<ID=STR,Number=A,Type=String,Description="Per-alt string annotation">
+##INFO=<ID=TLOD,Number=A,Type=Float,Description="Log 10 likelihood ratio score of variant existing versus not existing">
+##INFO=<ID=RCOUNT,Number=R,Type=Integer,Description="Per-allele read counts">
 ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
 ##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
 ##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
 #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	mini_NC	mini_T
-chr21	500	.	A	G,T	120	PASS	AC=1,2;AN=4;STR=left,right	GT:AD:DP	0/0:20,0,0:20	1/2:10,6,4:20
-chr21	700	.	G	A	80	LowQual	AC=1;AN=4;STR=only	GT:AD:DP	0/0:40,0:40	0/1:30,10:40
-chr21	900	.	C	T	60	PASS	AC=1;AN=4;STR=single	GT:AD:DP	0/0:20,0:20	1/1:0,20:20
+chr21	500	.	A	G,T	120	PASS	AC=1,2;AN=4;STR=left,right;TLOD=42.5,17.25;RCOUNT=10,6,4	GT:AD:DP	0/0:20,0,0:20	1/2:10,6,4:20
+chr21	700	.	G	A	80	LowQual	AC=1;AN=4;STR=only;TLOD=12.25;RCOUNT=40,10	GT:AD:DP	0/0:40,0:40	0/1:30,10:40
+chr21	900	.	C	T	60	PASS	AC=1;AN=4;STR=single;TLOD=88.0;RCOUNT=0,20	GT:AD:DP	0/0:20,0:20	1/1:0,20:20

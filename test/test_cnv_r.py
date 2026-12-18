@@ -63,13 +63,18 @@ def run_smk(script, args, mode="success", capture=None):
     )
 
 
-def ascat_args(tmp, out_rdata, gender="XX", chroms="21", fb="false"):
+def ascat_args(tmp, out_rdata, gender="XX", chroms="21", fb="false",
+               lociprefix=None, allelesprefix=None):
     return [
         "--input", "Tum", tmp / "T.bam",
         "--input", "NC", tmp / "NC.bam",
         "--param", "wd", tmp / "wd",
-        "--param", "lociprefix", str(FIX / "cnv/ascat_loci") + "/",
-        "--param", "allelesprefix", str(FIX / "cnv/ascat_alleles") + "/",
+        "--param", "lociprefix",
+        str(lociprefix if lociprefix is not None
+            else (FIX / "cnv/ascat_loci").as_posix() + "/"),
+        "--param", "allelesprefix",
+        str(allelesprefix if allelesprefix is not None
+            else (FIX / "cnv/ascat_alleles").as_posix() + "/"),
         "--param", "GCcontentfile", str(FIX / "cnv/ascat_gc.txt"),
         "--param", "replictimingfile", "",
         "--param", "gender", gender,
@@ -92,7 +97,8 @@ def seq_args(tmp, out_seg, fb="false"):
     ]
 
 
-def ed_args(tmp, rds, tsv, fb="false"):
+def ed_args(tmp, rds, tsv, fb="false", use_target_bed="TRUE",
+            genome_version="hg38_chr21"):
     return [
         "--input", "Tum", tmp / "T.bam",
         "--input", "NC", tmp / "NC.bam",
@@ -100,11 +106,11 @@ def ed_args(tmp, rds, tsv, fb="false"):
         "--input", "ref", FIX / "refs/sequence/Homo_sapiens_assembly38_chr21.fasta",
         "--param", "wd", tmp / "wd",
         "--param", "sample_index", "mini",
-        "--param", "use_target_bed", "TRUE",
+        "--param", "use_target_bed", use_target_bed,
         "--param", "fixture_fallback", fb,
         "--output", "rds", rds,
         "--output", "tsv", tsv,
-        "--wildcard", "genome_version", "hg38_chr21",
+        "--wildcard", "genome_version", genome_version,
         "--threads", "2",
     ]
 
@@ -128,6 +134,8 @@ class CnvRTests(unittest.TestCase):
         self.assertIn("gender=XY", cap_text)
         self.assertIn("genome=hg38", cap_text)
         self.assertIn("chroms=1,21", cap_text)
+        self.assertIn("lociprefix=" + (FIX / "cnv/ascat_loci").as_posix() + "/",
+                      cap_text)
         self.assertIn("threads=2", cap_text)
         tsv = self.tmp / "pp.tsv"
         proc2 = run_smk("ascat_pp.R", ["--input", "rdata", rdata,
@@ -140,7 +148,7 @@ class CnvRTests(unittest.TestCase):
 
     def test_ascat_invalid_gender_or_chroms_fails_closed(self):
         for gender, chroms in [("ZZ", "21"), ("XX", "21,x"), ("XX", "21,21"),
-                               ("XX", "")]:
+                               ("XY", "X,X"), ("XX", "")]:
             with self.subTest(gender=gender, chroms=chroms):
                 cap = self.tmp / ("cap-%s-%s.txt" % (gender, chroms.replace(",", "_")))
                 rdata = self.tmp / "bad.rdata"
@@ -149,6 +157,53 @@ class CnvRTests(unittest.TestCase):
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertFalse(rdata.exists())
                 self.assertFalse(cap.exists(), "tool must not be invoked on invalid config")
+
+    def test_ascat_accepts_x_chroms_and_upstream_file_prefix_layout(self):
+        # Documented real setting includes X; mixed numeric/character vector.
+        cap = self.tmp / "cap-x.txt"
+        rdata = self.tmp / "x.rdata"
+        proc = run_smk("ascat.R", ascat_args(self.tmp, rdata, gender="XY",
+                                             chroms="1,X"), "success", cap)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(rdata.exists())
+        cap_text = cap.read_text()
+        self.assertIn("gender=XY", cap_text)
+        self.assertIn("chroms=1,X", cap_text)
+        # Upstream file-prefix convention: .../G1000_loci_hg19_chr + 21.txt.
+        pdir = self.tmp / "prefixes"
+        pdir.mkdir()
+        loci_prefix = pdir / "G1000_loci_hg19_chr"
+        alleles_prefix = pdir / "G1000_alleles_hg19_chr"
+        Path(str(loci_prefix) + "21.txt").write_text("chr21\t90\tlocus\n")
+        Path(str(alleles_prefix) + "21.txt").write_text("chr21\t90\tlocus\tC\tT\n")
+        cap2 = self.tmp / "cap-prefix.txt"
+        rdata2 = self.tmp / "prefix.rdata"
+        proc2 = run_smk(
+            "ascat.R",
+            ascat_args(self.tmp, rdata2, gender="XY", chroms="21",
+                       lociprefix=str(loci_prefix),
+                       allelesprefix=str(alleles_prefix)),
+            "success", cap2,
+        )
+        self.assertEqual(proc2.returncode, 0, proc2.stderr)
+        self.assertTrue(rdata2.exists())
+        text2 = cap2.read_text()
+        self.assertIn("lociprefix=" + str(loci_prefix), text2)
+        self.assertIn("allelesprefix=" + str(alleles_prefix), text2)
+        self.assertNotIn(str(loci_prefix) + "/", text2)
+        # Invalid prefix (neither directory nor matching upstream file) fails closed.
+        cap3 = self.tmp / "cap-badprefix.txt"
+        rdata3 = self.tmp / "badprefix.rdata"
+        proc3 = run_smk(
+            "ascat.R",
+            ascat_args(self.tmp, rdata3, chroms="21",
+                       lociprefix=str(pdir / "missing_loci"),
+                       allelesprefix=str(pdir / "missing_alleles")),
+            "success", cap3,
+        )
+        self.assertNotEqual(proc3.returncode, 0)
+        self.assertFalse(rdata3.exists())
+        self.assertFalse(cap3.exists())
 
     def test_ascat_fail_closed_vs_explicit_fixture_fallback_and_rerun(self):
         rdata = self.tmp / "ascat.rdata"
@@ -169,6 +224,14 @@ class CnvRTests(unittest.TestCase):
         self.assertTrue(note.exists())
         self.assertIn("status=fixture_fallback", note.read_text())
         tsv = self.tmp / "pp.tsv"
+        # Malformed fallback provenance status must be rejected by ascat_pp.
+        good_note = note.read_text()
+        note.write_text("tool=ASCAT\nstatus=wrong\n")
+        proc_bad_note = run_smk("ascat_pp.R", ["--input", "rdata", rdata,
+                                               "--output", "tsv", tsv], "success")
+        self.assertNotEqual(proc_bad_note.returncode, 0)
+        self.assertFalse(tsv.exists())
+        note.write_text(good_note)
         proc_pp = run_smk("ascat_pp.R", ["--input", "rdata", rdata,
                                          "--output", "tsv", tsv], "success")
         self.assertEqual(proc_pp.returncode, 0, proc_pp.stderr)
@@ -325,6 +388,25 @@ class CnvRTests(unittest.TestCase):
         self.assertEqual(pr.returncode, 0, pr.stderr)
         self.assertFalse(Path(str(atsv) + ".annotation_fixture_fallback").exists())
         self.assertIn("exons.hg19", atsv.read_text().splitlines()[0])
+
+    def test_exomedepth_exons_hg19_hg38_and_b37_branches(self):
+        for genome, expected_include in (("hg38_chr21", "TRUE"), ("b37", "FALSE")):
+            with self.subTest(genome=genome):
+                rds = self.tmp / ("exons-%s.rds" % genome)
+                tsv = self.tmp / ("exons-%s.tsv" % genome)
+                cap = self.tmp / ("exons-%s.cap" % genome)
+                proc = run_smk(
+                    "exomedepth.R",
+                    ed_args(self.tmp, rds, tsv, use_target_bed="FALSE",
+                            genome_version=genome),
+                    "success", capture=cap,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                lines = tsv.read_text().splitlines()
+                self.assertEqual(len(lines), 3)
+                capture_text = cap.read_text()
+                self.assertIn("ed_counts include_chr=%s chrom1=21 rows=10"
+                              % expected_include, capture_text)
 
 
 @unittest.skipUnless(RSCRIPT, "Rscript is required for CNV tests")

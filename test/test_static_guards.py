@@ -79,5 +79,213 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.assert_caught("CNA_ASCAT must pass explicit fixture_fallback")
 
 
+
+    def test_lazy_samtools_faidx_is_caught(self):
+        self.rules["map_reads_normal"]["shell"] += "\nsamtools faidx {config.reference}\n"
+        self.assert_caught("map_reads_normal lazily runs samtools faidx")
+
+    def test_all_consumer_reference_bypass_is_caught(self):
+        for name in ("CM_call", "vardict_wgs_bed_wgs", "SV_delly",
+                     "vcf2maf_rna_Mutect2", "apply_base_quality_recalibration_tumor"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+                    "{config.reference}")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s references input config.reference" % name) in e
+                    for e in errs), errs)
+
+    def test_caveman_staged_fai_guard_is_caught(self):
+        for name in ("CM_call", "CM_flag"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai",
+                    "{config.reference}.fai")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must consume the staged reference .fai" % name) in e
+                    for e in errs), errs)
+
+    def test_target_bed_consumer_staged_inputs_are_required(self):
+        for name in ("call_strelka_manta_germline", "unpaired_call_strelka_manta_rna"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "target.bed.gz", "inline.bed.gz")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must consume staged target_bed_index inputs" % name) in e
+                    for e in errs), errs)
+
+    def test_missing_staging_rules_are_caught(self):
+        for name in ("reference_index", "reference_bwa_index", "target_bed_index",
+                     "known_sites_index", "STAR_index"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                del rules[name]
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(("missing %s rule" % name) in e for e in errs), errs)
+
+    def test_reference_index_publish_contract_is_caught(self):
+        self.rules["reference_index"]["block"] = (
+            self.rules["reference_index"]["block"].replace("reference.dict", "ref.dict"))
+        self.assert_caught("reference_index must publish staged fasta/fai/dict")
+
+    def test_map_reads_staged_reference_contract_is_caught(self):
+        self.rules["map_reads_tumor"]["block"] = (
+            self.rules["map_reads_tumor"]["block"].replace(
+                "reference.fa.bwt", "other.bwt"))
+        self.assert_caught("map_reads_tumor must consume the staged reference")
+
+    def test_vcf_norm_vardict_lazy_faidx_is_caught(self):
+        self.rules["vcf_norm_vardict"]["shell"] += "\nsamtools faidx {input[1]}\n"
+        self.assert_caught("vcf_norm_vardict must read staged .fai without lazy faidx")
+
+    def test_target_bed_index_publish_contract_is_caught(self):
+        self.rules["target_bed_index"]["block"] = (
+            self.rules["target_bed_index"]["block"].replace(
+                "target.bed.gz.tbi", "target.tbi"))
+        self.assert_caught("target_bed_index must publish staged gz/tbi")
+
+    def test_known_sites_input_and_consumers_are_caught(self):
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["known_sites_index"]["block"] = rules["known_sites_index"]["block"].replace(
+            "{config.known_sites1}", "{config.output_dir}/wrong.vcf.gz")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any("known_sites_index inputs must come from config.known_sites1/2" in e
+                            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["recalibrate_base_qualities_tumor"]["block"] = (
+            rules["recalibrate_base_qualities_tumor"]["block"].replace(
+                "known_sites2.vcf.gz", "other.vcf.gz"))
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any("recalibrate_base_qualities_tumor must consume staged known-sites" in e
+                            for e in errs), errs)
+
+    def test_lazy_index_feature_file_is_caught(self):
+        self.rules["recalibrate_base_qualities_tumor"]["shell"] += "\ngatk IndexFeatureFile -I x\n"
+        self.assert_caught("lazily writes a known-sites index")
+
+    def test_star_pass1_marker_dependency_is_caught(self):
+        self.rules["STAR_1_pass"]["block"] = self.rules["STAR_1_pass"]["block"].replace(
+            "STAR_index/.complete", "other")
+        self.assert_caught("STAR_1_pass must depend on the STAR_index completion marker")
+
+    def test_all_star_map_marker_dependencies_are_caught(self):
+        for name in ("STAR_arriba_map", "STAR_mut_map", "STAR_isofox_map"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "STAR_index/.complete", "other")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must depend on STAR_index completion marker" % name) in e
+                    for e in errs), errs)
+
+    def test_star_sj_predicate_change_is_caught(self):
+        self.rules["STAR_1_pass"]["shell"] = self.rules["STAR_1_pass"]["shell"].replace(
+            "$6==0 && $5>0 && $7>0", "$6==1")
+        self.assert_caught("STAR_1_pass SJ filter predicate changed")
+
+    def test_star_index_missing_genome_generate_is_caught(self):
+        self.rules["STAR_index"]["shell"] = self.rules["STAR_index"]["shell"].replace(
+            "genomeGenerate", "genomeGen")
+        self.assert_caught("STAR_index rule must run genomeGenerate once")
+
+    def test_strelka_rename_contracts_are_caught(self):
+        cases = [
+            ("merge_strelka_manta", "--expect-sample {pair_id}_NC",
+             "merge_strelka_manta must expect the real WES germline sample"),
+            ("merge_strelka_manta_wgs", "--optional-rename TUMOR={pair_id}_T",
+             "merge_strelka_manta_wgs must map TUMOR/NORMAL when present"),
+            ("merge_strelka_somatic_manta", "--rename NORMAL={pair_id}_NC",
+             "merge_strelka_somatic_manta must rename somatic TUMOR/NORMAL explicitly"),
+            ("merge_strelka_manta_wgs", "--expect-sample {pair_id}_T",
+             "merge_strelka_manta_wgs must expect the real WGS germline samples"),
+        ]
+        for name, needle, expected in cases:
+            with self.subTest(rule=name, needle=needle):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(needle, "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(expected in e for e in errs), errs)
+
+    def test_missing_normal_sample_param_is_caught(self):
+        self.rules["merge_paired_vcf"]["shell"] = (
+            self.rules["merge_paired_vcf"]["shell"].replace("--param normal_sample", ""))
+        self.assert_caught("merge_paired_vcf must pass explicit normal_sample")
+
+    def test_muse_region_flag_is_caught(self):
+        self.rules["muse_call"]["shell"] += " -l regions.bed"
+        self.assert_caught("muse_call passes -l")
+
+    def test_cnv_config_gates_are_caught(self):
+        main = check_static.ROOT.joinpath("main.oxoflow").read_text()
+        errs = check_static.audit_guard_errors(
+            self.rules, main_text=main.replace("cnv_fixture_fallback = false",
+                                               "cnv_fixture_fallback = true"))
+        self.assertTrue(any("cnv_fixture_fallback must default to false" in e for e in errs), errs)
+        errs = check_static.audit_guard_errors(
+            self.rules, main_text=main.replace("ascat_chroms", "ascat_chr"))
+        self.assertTrue(any("ASCAT gender/chroms must be explicit config" in e for e in errs), errs)
+
+    def test_all_cnv_rules_fixture_gate_is_caught(self):
+        for name in ("CNA_ASCAT", "CNA_exomedepth", "sequenza_call"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "fixture_fallback", "fixture_gate")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must pass explicit fixture_fallback" % name) in e
+                    for e in errs), errs)
+
+    def test_ascat_gender_param_is_caught(self):
+        self.rules["CNA_ASCAT"]["shell"] = self.rules["CNA_ASCAT"]["shell"].replace(
+            "--param gender {config.ascat_gender}", "")
+        self.assert_caught("CNA_ASCAT must pass validated ascat_gender")
+
+    def test_trust4_setup_and_pair_contracts_are_caught(self):
+        pin = "54967e39f73f393b0c4cab460d45f7133a15518e"
+        self.rules["TRUST4_setup"]["shell"] = self.rules["TRUST4_setup"]["shell"].replace(
+            pin, "0" * 40)
+        self.assert_caught("TRUST4_setup must pin commit")
+        self.rules = copy.deepcopy(check_static.parse_rules())
+        self.rules["TRUST4_TBCR"]["shell"] += "\ngit -C x checkout --detach HEAD\n"
+        self.assert_caught("TRUST4_TBCR must not clone/checkout")
+        self.rules = copy.deepcopy(check_static.parse_rules())
+        self.rules["TRUST4_TBCR"]["block"] = self.rules["TRUST4_TBCR"]["block"].replace(
+            "TRUST4.ready", "other")
+        self.assert_caught("TRUST4_TBCR must depend on the one-time TRUST4_setup marker")
+
+    def test_git_clone_elsewhere_is_caught(self):
+        self.rules["CM_call"]["shell"] += "\ngit clone https://example.invalid/x y\n"
+        self.assert_caught("CM_call contains git clone")
+
+    def test_merge_script_multiallelic_and_provenance_guards_are_caught(self):
+        src = check_static.ROOT.joinpath("scripts/merge_caller_vcfs.py").read_text()
+        errs = check_static.audit_guard_errors(
+            self.rules, files={"scripts/merge_caller_vcfs.py": src + "\nlen(rec.alleles) < 3\n"})
+        self.assertTrue(any("still drops multiallelic records" in e for e in errs), errs)
+        errs = check_static.audit_guard_errors(
+            self.rules, files={"scripts/merge_caller_vcfs.py": src.replace("CONSENSUS_PASS", "X")})
+        self.assertTrue(any("must populate provenance INFO" in e for e in errs), errs)
+
+    def test_cnv_r_wrapper_gates_and_atomic_guards_are_caught(self):
+        for rel in ("scripts/ascat.R", "scripts/sequenza_call.R", "scripts/exomedepth.R"):
+            with self.subTest(script=rel):
+                src = check_static.ROOT.joinpath(rel).read_text()
+                errs = check_static.audit_guard_errors(
+                    self.rules, files={rel: src.replace("fixture_fallback_allowed", "x")})
+                self.assertTrue(any(
+                    ("%s lacks explicit fixture-fallback gating" % rel) in e for e in errs), errs)
+                errs = check_static.audit_guard_errors(
+                    self.rules, files={rel: src.replace("atomic_save", "x")
+                                      .replace("atomic_write", "x")})
+                self.assertTrue(any(
+                    ("%s lacks atomic output publication" % rel) in e for e in errs), errs)
 if __name__ == "__main__":
     unittest.main()

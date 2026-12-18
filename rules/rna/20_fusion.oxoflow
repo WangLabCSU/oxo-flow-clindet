@@ -44,7 +44,10 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/fusion/{pair_id}_arriba_fusion.tsv" ]
 resources = { threads = 1 }
 description = "arriba fusion calling (upstream arriba_fusion; -k and -t both carry the known_fusions file upstream)"
-shell = """arriba -x {input.bam} -o {output[0]} -a {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+arriba -x {input.bam} -o {output[0]} -a {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}
+[ -s {output[0]} ] || { echo "ERROR: arriba produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/arriba.yaml"
 

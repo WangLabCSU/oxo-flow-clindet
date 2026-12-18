@@ -15,13 +15,17 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/check_static.py
 # Executed offline regression suites (stubbed external tool boundaries):
 # merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
-# reference/target-BED staging, RNA STAR/TRUST4, and static guard mutations.
+# reference/target-BED staging, RNA STAR/TRUST4, optional WGS/SV/CaVEMan,
+# optional RNA/vcf2maf, opt-in BQSR/Sequenza, and static guard mutations.
 "$PY" test/test_merge_and_rename.py
 "$PY" test/test_static_guards.py
 "$PY" test/test_shared_rules.py
 "$PY" test/test_rna_rules.py
 "$PY" test/test_cnv_shell.py
 "$PY" test/test_cnv_r.py
+"$PY" test/test_optional_wgs.py
+"$PY" test/test_optional_rna.py
+"$PY" test/test_optional_shells.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
 # structure checks (run_type-gated behavior is exercised by the dry-run loop).

@@ -14,6 +14,7 @@ from collections import defaultdict
 from typing import List, Optional, Tuple
 import os
 import re
+import sys
 from pathlib import Path
 
 import pysam
@@ -79,6 +80,7 @@ variant_callers = defaultdict(set)
 variant_filters = defaultdict(dict)
 variant_quals = defaultdict(dict)
 variant_sampledata = defaultdict(dict)     # key -> caller -> {"tumor": {...}, "normal": {...}}
+variant_infos = defaultdict(dict)          # key -> caller -> projected INFO dict
 
 RESERVED_INFO = {
     "CALLER", "CALLERS", "NCALLERS",
@@ -353,11 +355,6 @@ def _extract_counts(rec, sample_name, caller, alt_index):
             alt_ad = ad_raw[1 + idx]
             total = sum(ad_raw)
             return ref_ad, alt_ad, dp if dp is not None else total, gt
-        # Some caller builds emit AD as alt-only for biallelic records
-        # (Mutect/MuSE comments in upstream); only accept that shape when
-        # there is exactly one ALT and two values are not available.
-        if n_alt == 1 and strategy in ("muse", "mutect") and len(ad_raw) >= 2:
-            return ad_raw[0], ad_raw[1], dp if dp is not None else sum(ad_raw), gt
 
     # 2) VarScan2: RD + AD (AD is the single ALT depth)
     if strategy == "varscan":
@@ -501,8 +498,11 @@ def create_output_record(out_vcf, src):
         if k in out_vcf.header.info and k not in RESERVED_INFO:
             try:
                 new_rec.info[k] = v
-            except Exception:
-                pass
+            except Exception as exc:
+                sys.stderr.write(
+                    "WARNING: merge_caller_vcfs: could not copy INFO %s=%r: %s\n"
+                    % (k, v, exc)
+                )
     return new_rec
 
 
@@ -554,6 +554,37 @@ def _build_output_header(template_header, input_headers, sample_names):
                 except ValueError:
                     pass
     ensure_header(header)
+    # Preserve caller-specific INFO/FORMAT definitions from non-template
+    # callers (VarDict STATUS/SSF/..., VarScan2/MuSE SOMATIC, Mutect2 TLOD...).
+    # Reserved/overridden definitions already exist and win; first definition
+    # wins on conflicting duplicates.
+    for vcf_header in input_headers:
+        for key in vcf_header.info:
+            if key in override_info_ids or key in header.info:
+                continue
+            field = vcf_header.info[key]
+            number = field.number if field.number is not None else "."
+            try:
+                header.info.add(key, number, field.type,
+                                field.description or "")
+            except (ValueError, TypeError) as exc:
+                sys.stderr.write(
+                    "WARNING: merge_caller_vcfs: could not add INFO header %s: %s\n"
+                    % (key, exc)
+                )
+        for key in vcf_header.formats:
+            if key in override_format_ids or key in header.formats:
+                continue
+            field = vcf_header.formats[key]
+            number = field.number if field.number is not None else "."
+            try:
+                header.formats.add(key, number, field.type,
+                                   field.description or "")
+            except (ValueError, TypeError) as exc:
+                sys.stderr.write(
+                    "WARNING: merge_caller_vcfs: could not add FORMAT header %s: %s\n"
+                    % (key, exc)
+                )
     if sample_names:
         header.add_samples(sample_names)
     return header
@@ -605,6 +636,10 @@ for caller, path in caller_to_vcf.items():
                 "normal": {"AD_ref": n_ref, "AD": n_alt_ad, "DP": n_dp, "GT": n_gt},
             }
 
+            projected_info = project_info(
+                rec, alt_index if alt_index is not None else 0, n_alt
+            )
+            variant_infos[key][caller] = projected_info
             if key not in variant_master:
                 variant_master[key] = {
                     "chrom": rec.chrom,
@@ -614,8 +649,18 @@ for caller, path in caller_to_vcf.items():
                     "ref": rec.ref,
                     "alts": (alt,) if alt is not None else (),
                     "qual": rec.qual,
-                    "info": project_info(rec, alt_index if alt_index is not None else 0, n_alt),
+                    "info": dict(projected_info),
                 }
+
+# Merge caller-specific INFO values from every supporting caller (first
+# caller/value wins), so fields present only in a non-template caller (e.g.
+# VarDict STATUS/SSF or Mutect2 TLOD) are not lost.
+for key, src in variant_master.items():
+    info = src["info"]
+    for caller in caller_names:
+        for k, v in variant_infos[key].get(caller, {}).items():
+            if k not in info:
+                info[k] = v
 
 # Determine canonical output sample names and build the header.
 if unified_tumor_name is None and unified_normal_name is None:

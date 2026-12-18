@@ -29,7 +29,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wgs_tumor.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
+rm -f {output[0]}
+gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}
+[ -s {output[0]} ] || { echo "ERROR: CollectWgsMetrics produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -47,7 +49,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_collect_wgs_normal.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}"""
+rm -f {output[0]}
+gatk CollectWgsMetrics -I {input.bam} -O {output[0]} -R {input.ref}
+[ -s {output[0]} ] || { echo "ERROR: CollectWgsMetrics produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -68,7 +72,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_tumor.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
+rm -f {output[0]} {output[1]}
+picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: CollectInsertSizeMetrics produced no outputs: {output[0]} {output[1]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -89,7 +95,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_normal.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5"""
+rm -f {output[0]} {output[1]}
+picard CollectInsertSizeMetrics -I {input.bam} -O {output[0]} -R {input.ref} -H {output[1]} -M 0.5
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: CollectInsertSizeMetrics produced no outputs: {output[0]} {output[1]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -111,7 +119,10 @@ resources = { threads = 4 }
 # identical — upstream's own SV_delly_germ rule uses `delly call -q ... -s
 # ...` — so this is a one-word translation, same semantics.
 description = "delly call structural variant discovery (upstream WGS SV_delly, sr -> call for bioconda delly 1.7.2 (envs/delly.yaml))"
-shell = """delly call -g {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -q 20 -s 15 -o {output[0]} {input.Tum} {input.NC}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+delly call -g {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -q 20 -s 15 -o {output[0]} {input.Tum} {input.NC}
+[ -s {output[0]} ] || { echo "ERROR: SV_delly produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/delly.yaml"
 
@@ -169,7 +180,13 @@ resources = { threads = 4 }
 # "the required argument for option '--maxreadsep' is missing").
 # 1000000 is delly's documented default, preserving upstream's intent.
 description = "delly germline call on the normal bam (upstream SV_delly_germ; bare -n -> -n 1000000 for bioconda delly 1.7.2 (envs/delly.yaml))"
-shell = """delly call -g {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input.NC} -q 10 -s 15 -n 1000000 > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+delly call -g {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa {input.NC} -q 10 -s 15 -n 1000000 > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: SV_delly_germ produced no output: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/delly.yaml"
 
@@ -192,7 +209,10 @@ input = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_filter_bnd.vcf" ]
 description = "convert delly VCF to BND notation (upstream delly2bnd + delly2bnd.py)"
-shell = """python3 scripts/delly2bnd.py -v {input[0]} -r {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -o {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+python3 scripts/delly2bnd.py -v {input[0]} -r {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -o {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: delly2bnd produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -213,7 +233,10 @@ output = [
 ]
 resources = { threads = 10 }
 description = "svaba run tumor/normal (upstream WGS SV_svaba)"
-shell = """svaba run -t {input.Tum} -n {input.NC} -p {threads} -D {input.dbsnp_indel} -a {config.output_dir}/{config.genome_version}/results/sv/paired/svaba/{pair_id}/{pair_id} -G {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[1]} {output[2]}
+svaba run -t {input.Tum} -n {input.NC} -p {threads} -D {input.dbsnp_indel} -a {config.output_dir}/{config.genome_version}/results/sv/paired/svaba/{pair_id}/{pair_id} -G {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa
+[ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] || { echo "ERROR: svaba run did not produce declared VCFs" >&2; exit 1; }"""
 [rules.environment]
 # upstream runs svaba in its custom svaba.sif; the port uses conda
 # envs/svaba.yaml (bioconda svaba 1.2.0, h69ac913_1)

@@ -50,13 +50,14 @@ name = "freec_config"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ini_template = "{config.freec_ini_template}"
+    ini_template = "{config.freec_ini_template}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}/{pair_id}_config_freec.ini" ]
 resources = { threads = 10 }
 description = "write per-sample Control-FREEC config (upstream freec_config + config_freec.py; threads = upstream rule threads, sets SambambaThreads)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)"
-shell = """python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input NC {input.NC} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id} --param ref {config.reference} --output config {output[0]} --threads {threads}"""
+shell = """python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input NC {input.NC} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id} --param ref {input.ref} --output config {output[0]} --threads {threads}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -150,7 +151,7 @@ when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_typ
 shell = """set -euo pipefail
 rm -f {output[0]}
 sequenza-utils bam2seqz --normal {input.NC} --tumor {input.Tum} --fasta {input.ref} -gc {input.gc} --output {output[0]}
-[ -s {output[0]} ] || { echo "ERROR: sequenza_bam2seqz produced no output: {output[0]}" >&2; exit 1; }"""
+[ -s {output[0]} ] || { rm -f {output[0]}; echo "ERROR: sequenza_bam2seqz produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/sequenza.yaml"
 
@@ -163,7 +164,7 @@ when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_typ
 shell = """set -euo pipefail
 rm -f {output[0]}
 sequenza-utils seqz_binning -w 50 --seqz {input[0]} -o {output[0]}
-[ -s {output[0]} ] || { echo "ERROR: sequenza_seqz_binning produced no output: {output[0]}" >&2; exit 1; }"""
+[ -s {output[0]} ] || { rm -f {output[0]}; echo "ERROR: sequenza_seqz_binning produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/sequenza.yaml"
 

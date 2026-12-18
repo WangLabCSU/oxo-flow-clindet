@@ -468,6 +468,7 @@ class TargetBedAndStrelkaTests(unittest.TestCase):
                 entries = [json.loads(x) for x in args_log.read_text().splitlines()]
                 self.assertTrue(entries)
                 self.assertEqual(entries[-1]["callRegions"], str(self.gz))
+                self.assertIn(str(ref), entries[-1]["args"])
                 self.assertNotIn(str(self.bed), " ".join(entries[-1]["args"]))
         # Concurrent pairs consume the same read-only staged files safely.
         config = {"output_dir": str(self.out), "genome_version": self.genome,

@@ -66,13 +66,13 @@ name = "merge_strelka_manta"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
-description = "merge Strelka2 germline variants + header-only sample rename TUMOR/NORMAL (no body sed)"
+description = "merge Strelka2 germline variants + header-only sample rename (WES germline uses {pair_id}_NC; optional TUMOR/NORMAL mapping; no body sed)"
 shell = """set -euo pipefail
 TMP_VCF={output[0]}.sorted.tmp
 trap 'rm -f "$TMP_VCF"' EXIT
 rm -f {output[0]} "$TMP_VCF"
 bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o "$TMP_VCF"
-python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --rename TUMOR={pair_id}_T --rename NORMAL={pair_id}_NC
+python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --optional-rename TUMOR={pair_id}_T --optional-rename NORMAL={pair_id}_NC --expect-sample {pair_id}_NC
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_manta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"

@@ -53,7 +53,10 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2_call.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
+rm -f {output[0]}
+if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi
+gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}
+[ -s {output[0]} ] || { echo "ERROR: mutect2_call produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -71,7 +74,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_filter_unpaired_rna.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}"""
+rm -f {output[0]}
+gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --stats {input.vcf}.stats -O {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: M2_filter_unpaired_rna produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -87,7 +92,13 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/freebayes.vcf" ]
 resources = { threads = 10 }
 description = "freebayes pooled-continuous calling (upstream unpaired_freebayes)"
-shell = """freebayes -f {input.ref} -t {input.regions} --min-coverage 10 -C 3 --pooled-continuous {input.bam} > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+freebayes -f {input.ref} -t {input.regions} --min-coverage 10 -C 3 --pooled-continuous {input.bam} > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: unpaired_freebayes_rna produced no output: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/freebayes.yaml"
 
@@ -101,8 +112,12 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/unpaired/{pair_id}/freebayes.vcf" ]
 description = "bcftools norm+filter freebayes (upstream norm_filter_freebayes; output path has an extra 'unpaired' segment upstream and feeds nothing in the RNA path — vcf2maf consumes the raw dir)"
 shell = """set -euo pipefail
-bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}
-[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: norm_filter_freebayes produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > "$TMP_OUT"
+[ -s "$TMP_OUT" ] && grep -q '^#CHROM' "$TMP_OUT" || { echo "ERROR: norm_filter_freebayes produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -121,7 +136,9 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/call_variants_HaplotypeCaller_rna.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk HaplotypeCaller -R {input.ref} --intervals {config.target_bed} -I {input.Tum} -O {output[0]} -DF MappingQualityAvailableReadFilter --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
+rm -f {output[0]}
+gatk HaplotypeCaller -R {input.ref} --intervals {config.target_bed} -I {input.Tum} -O {output[0]} -DF MappingQualityAvailableReadFilter --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio
+[ -s {output[0]} ] || { echo "ERROR: call_variants_HaplotypeCaller_rna produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -135,8 +152,12 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/{pair_id}/HaplotypeCaller.vcf" ]
 description = "bcftools norm+filter HaplotypeCaller (upstream norm_filter_HaplotypeCaller; no 'unpaired' segment unlike freebayes — upstream inconsistency; feeds nothing in the RNA path)"
 shell = """set -euo pipefail
-bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > {output[0]}
-[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: norm_filter_HaplotypeCaller produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+bcftools norm -f {input.ref} -m +both -Ov {input.vcf} | bcftools filter -e 'QUAL<20 | FORMAT/DP[0] < 10' > "$TMP_OUT"
+[ -s "$TMP_OUT" ] && grep -q '^#CHROM' "$TMP_OUT" || { echo "ERROR: norm_filter_HaplotypeCaller produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -217,7 +238,9 @@ description = "lofreq call-parallel (upstream lofreq_call_up; conda envs/lofreq.
 # refusing to overwrite", hit live on resume re-runs); snakemake deletes
 # outputs before re-running, the port must replicate that explicitly.
 shell = """set -euo pipefail
-rm -f {output[0]} && lofreq call-parallel --pp-threads {threads} -f {input.ref} -o {output[0]} {input.Tum}"""
+rm -f {output[0]}
+lofreq call-parallel --pp-threads {threads} -f {input.ref} -o {output[0]} {input.Tum}
+[ -s {output[0]} ] || { echo "ERROR: lofreq_call_up produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/lofreq.yaml"
 
@@ -230,7 +253,10 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/lofreq.vcf" ]
 description = "bcftools filter lofreq QUAL/DP (upstream lofreq_norm_filter; no conda env upstream — port pins envs/clindet.yaml)"
-shell = """bcftools filter -e 'QUAL<20 | INFO/DP[0] < 20' {input.vcf} -Ov -o {output[0]}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+bcftools filter -e 'QUAL<20 | INFO/DP[0] < 20' {input.vcf} -Ov -o {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: lofreq_norm_filter produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -247,8 +273,12 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id
 resources = { threads = 10 }
 description = "vardict-java single mode + teststrandbias.R + var2vcf_valid.pl (upstream unpaired_vardict_single_mode)"
 shell = """set -euo pipefail
-vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}' -E > {output[0]}
-[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: unpaired_vardict_single_mode_rna produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
+TMP_VCF={output[0]}.tmp
+trap 'rm -f "$TMP_VCF"' EXIT
+rm -f {output[0]} "$TMP_VCF"
+vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -N '{pair_id}' -b {input.bam} {input.regions} | teststrandbias.R | var2vcf_valid.pl -A -N '{pair_id}' -E > "$TMP_VCF"
+[ -s "$TMP_VCF" ] && grep -q '^#CHROM' "$TMP_VCF" || { echo "ERROR: unpaired_vardict_single_mode_rna produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$TMP_VCF" {output[0]}"""
 [rules.environment]
 conda = "envs/vardict.yaml"
 
@@ -274,7 +304,13 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}-T.mp" ]
 resources = { threads = 2 }
 description = "samtools mpileup for varscan2 (upstream varscan2_mpileup_unpaired)"
-shell = """samtools mpileup -q 1 -Q 1 -f {input.ref} -l {input.regions} {input.tumor} > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+samtools mpileup -q 1 -Q 1 -f {input.ref} -l {input.regions} {input.tumor} > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: varscan2_mpileup_unpaired_rna produced no pileup: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -288,7 +324,13 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/varscan/varscan2.snp.vcf" ]
 description = "varscan mpileup2snp (upstream varscan2_call_unpaired_snp)"
-shell = """varscan mpileup2snp {input.tumor} --min-coverage 10 --min-var-freq 0.20 --p-value 0.05 --output-vcf 1 > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+varscan mpileup2snp {input.tumor} --min-coverage 10 --min-var-freq 0.20 --p-value 0.05 --output-vcf 1 > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: varscan2_call_unpaired_snp_rna produced no output: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -302,7 +344,13 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/varscan/varscan2.indel.vcf" ]
 description = "varscan mpileup2indel (upstream varscan2_call_unpaired_indel)"
-shell = """varscan mpileup2indel {input.tumor} --min-coverage 10 --min-var-freq 0.10 --p-value 0.10 --output-vcf 1 > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+varscan mpileup2indel {input.tumor} --min-coverage 10 --min-var-freq 0.10 --p-value 0.10 --output-vcf 1 > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: varscan2_call_unpaired_indel_rna produced no output: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

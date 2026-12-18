@@ -265,10 +265,10 @@
   "rule_count": 195,
   "tools": [
     "fastp",
-    "bwa (>=0.7.18)",
+    "bwa 0.7.19",
     "samtools",
     "gatk4 4.6.2.0 (envs/gatk4.yaml)",
-    "bcftools >=1.22",
+    "bcftools 1.25",
     "bgzip",
     "tabix",
     "varscan 2.4.6",

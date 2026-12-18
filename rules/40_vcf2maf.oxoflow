@@ -17,7 +17,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/Mutect2.vcf.maf" ]
 description = "vcf2maf on Mutect2 (tumor-id {sample}_T / normal-id {sample}_NC)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -30,7 +33,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/vardict.vcf.maf" ]
 description = "vcf2maf on vardict (tumor-id {sample}_T / normal-id {sample}_NC)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -43,7 +49,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/varscan2.vcf.maf" ]
 description = "vcf2maf on varscan2 (upstream ids TUMOR/NORMAL)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -56,7 +65,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/muse.vcf.maf" ]
 description = "vcf2maf on MuSE (upstream ids TUMOR/NORMAL)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -69,7 +81,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/HaplotypeCaller.vcf.maf" ]
 description = "vcf2maf on HaplotypeCaller (tumor-id {sample}_T / normal-id {sample}_NC)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -83,7 +98,10 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id}/strelkamanta.vcf.maf" ]
 description = "germline vcf2maf on strelkamanta (tumor-id {sample}_T / normal-id {sample}_NC)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NC --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -96,6 +114,9 @@ input = [
 output = [ "{config.output_dir}/{config.genome_version}/results/maf_germline/paired/{pair_id}/caveman.vcf.maf" ]
 description = "germline vcf2maf on caveman (upstream ids TUMOUR/NORMAL)"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && !config.skip_caveman"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOUR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """set -euo pipefail
+rm -f {output[0]}
+vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id TUMOUR --normal-id NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}
+[ -s {output[0]} ] || { echo "ERROR: vcf2maf produced no MAF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"

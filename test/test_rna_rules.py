@@ -105,6 +105,10 @@ if len(args) >= 3 and args[0] == "-C":
             sys.exit(1)
         sys.exit(0)
     if sub == "checkout":
+        target = args[1]
+        os.makedirs(target, exist_ok=True)
+        open(os.path.join(target, "hg38_bcrtcr.fa"), "w").write(">TR\nACGT\n")
+        open(os.path.join(target, "human_IMGT+C.fa"), "w").write(">IMGT\nACGT\n")
         sys.exit(0)
     if sub == "rev-parse":
         print(os.environ.get("STUB_HEAD", "54967e39f73f393b0c4cab460d45f7133a15518e"))
@@ -391,6 +395,44 @@ class Trust4Tests(unittest.TestCase):
         )
         self.assertNotEqual(proc_bad.returncode, 0)
         self.assertFalse(self.stamp.exists())
+
+    def test_setup_existing_nongit_and_wrong_head_fail_closed(self):
+        # Non-git non-empty directory + missing references fails closed.
+        self.trust4_dir.mkdir(parents=True)
+        (self.trust4_dir / "not_a_checkout.txt").write_text("x\n")
+        proc = rule_harness.run_shell(
+            self._render_setup(), cwd=ROOT, stub_bin=self.stub)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("exists but is not a git checkout", proc.stderr)
+        self.assertFalse(self.stamp.exists())
+        # Existing git checkout at the wrong HEAD fails after checkout.
+        shutil.rmtree(str(self.trust4_dir))
+        (self.trust4_dir / ".git").mkdir(parents=True)
+        log = self.tmp / "git-wrong-head.log"
+        proc = rule_harness.run_shell(
+            self._render_setup(), cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_GIT_LOG": str(log), "STUB_HEAD": "deadbeef"},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("expected pinned", proc.stderr)
+        self.assertFalse(self.stamp.exists())
+        # Stale marker is cleared even when setup fails.
+        self.stamp.parent.mkdir(parents=True, exist_ok=True)
+        self.stamp.write_text("stale\n")
+        proc = rule_harness.run_shell(
+            self._render_setup(), cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_GIT_LOG": str(log), "STUB_HEAD": "deadbeef"},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(self.stamp.exists())
+        # Existing checkout at the pinned HEAD succeeds after checkout.
+        proc = rule_harness.run_shell(
+            self._render_setup(), cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_GIT_LOG": str(log),
+                       "STUB_HEAD": "54967e39f73f393b0c4cab460d45f7133a15518e"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(self.stamp.exists())
 
     def test_pair_rule_reads_setup_without_network_or_race(self):
         self.trust4_dir.mkdir(parents=True)

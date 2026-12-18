@@ -385,9 +385,11 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/apply_base_quality_recalibration_tumor.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+rm -f {output.bam} {output.bai} "$(echo {output.bam} | sed 's/[.]bam$/.bai/')"
 gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
 gatk BuildBamIndex -I {output.bam}
-mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)"""
+mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: apply_base_quality_recalibration produced no BAM/BAI: {output.bam} {output.bai}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -408,9 +410,11 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/apply_base_quality_recalibration_normal.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
+rm -f {output.bam} {output.bai} "$(echo {output.bam} | sed 's/[.]bam$/.bai/')"
 gatk ApplyBQSR --add-output-sam-program-record -use-original-qualities --bqsr-recal-file {input.recal_table} -R {input.ref} -I {input.bam} -O {output.bam}
 gatk BuildBamIndex -I {output.bam}
-mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)"""
+mv "$(echo {output.bam} | sed 's/[.]bam$/.bai/')" {output.bai} # BuildBamIndex writes <bam-stem>.bai (samtools-style .bam.bai is the declared output)
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: apply_base_quality_recalibration produced no BAM/BAI: {output.bam} {output.bai}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 

@@ -66,6 +66,9 @@ output = [
 ]
 resources = { threads = 10 }
 description = "isofox transcript counts + fusions (upstream isofox_call; needs the hmftools ensembl_data_dir resource tree)"
-shell = """isofox -Xms{config.isofox_mem_mb}m -Xmx{config.isofox_mem_mb}m -sample {pair_id} -functions "TRANSCRIPT_COUNTS;ALT_SPLICE_JUNCTIONS;FUSIONS" -ref_genome_version {config.sage_ref_genome_version} -bam_file {input.bam} -ref_genome {input.ref_genome} -ensembl_data_dir {config.hmftools_ensembl_data_dir} -output_dir {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id} -threads {threads}"""
+shell = """set -euo pipefail
+rm -f {output[0]} {output[1]}
+isofox -Xms{config.isofox_mem_mb}m -Xmx{config.isofox_mem_mb}m -sample {pair_id} -functions "TRANSCRIPT_COUNTS;ALT_SPLICE_JUNCTIONS;FUSIONS" -ref_genome_version {config.sage_ref_genome_version} -bam_file {input.bam} -ref_genome {input.ref_genome} -ensembl_data_dir {config.hmftools_ensembl_data_dir} -output_dir {config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id} -threads {threads}
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: isofox produced no outputs: {output[0]} {output[1]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/hmftools.yaml"

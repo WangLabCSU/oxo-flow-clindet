@@ -247,9 +247,22 @@ later successful rerun removes an old fallback note and plot stub.
 
 ASCAT configuration is explicit and validated in `scripts/ascat.R`:
 `ascat_gender` (`XX` or `XY`) and `ascat_chroms` (comma-separated positive
-integers). The shipped `ascat_gender = "XX"` and `ascat_chroms = "21"` are
-mini-fixture defaults for the chr21 reference; real runs must override both
-(e.g. `--arg ascat_gender=XY --arg ascat_chroms=1,2,...,22,X`).
+integers and/or `X`/`Y` sex chromosomes; e.g. `21` or `1,2,...,22,X`).
+The shipped `ascat_gender = "XX"` and `ascat_chroms = "21"` are mini-fixture
+defaults for the chr21 reference; real runs must override both. ASCAT
+prefixes accept either a directory (`.../ascat_loci/`, with `<chrom>.txt`
+inside) or the upstream file-prefix convention (`.../G1000_loci_hg19_chr`,
+which resolves `...G1000_loci_hg19_chr<chrom>.txt`).
+
+The shipped FreeC/Sequenza/ASCAT/ExomeDepth paths and flags are
+mini-fixture defaults, not real-data defaults. Real CNV runs must override
+them: `freec_ini_template`, `freec_chr_len_file`, `freec_chr_files`,
+`sequenza_gc_wiggle`, `ascat_loci_prefix`/`ascat_alleles_prefix` (directory
+or file prefix), `ascat_gc_file`/`ascat_rt_file`, and `exomedepth_bed`.
+In particular `exomedepth_use_target_bed = true` selects the shipped mini
+target BED; set `--arg exomedepth_use_target_bed=false` for upstream
+`exons.hg19`/`exons.hg38` behavior (or supply a real target BED) and keep
+`cnv_fixture_fallback = false` for real runs.
 
 Alternative splicing is **not ported** (upstream `360c81d6` adds
 `workflow/RNA/rules/splicing.smk`; see [Upstream pin notes](#upstream-pin-notes-360c81d6-2026-12-12)).
@@ -296,8 +309,8 @@ does not ship non-human references.
 | unpaired WES callers | `unpaired_mutect2_call` / `M2_filter_unpaired` / `unpaired_call_variants_HaplotypeCaller` / `mark_duplicates_tumor_unpaired` / `unpaired_vardict_single_mode` / `lofreq_somatic_unpaired` / `unpaired_freebayes` | gatk4 4.6.2.0, vardict-java 1.8.3, lofreq 2.1.5, freebayes 1.3.9 (envs/*.yaml) | tumor-only WES branch; caller flags identical to the paired rules |
 | call_config_strelka | `call_config_strelka` | manta | `configManta.py --exome --callRegions`; reads `target_bed_index` staged gz/tbi read-only (no per-pair BED rewrite) |
 | call_strelka_manta_germline | `call_strelka_manta_germline` | strelka2, manta | `configureStrelkaGermlineWorkflow` + `runWorkflow.py`; read-only staged target BED |
-| merge_strelka_manta | `merge_strelka_manta` | bcftools + rename helper | upstream `{params.indel}` bug fixed (single concat+sort); header-only sample rename via `scripts/rename_vcf_samples.py` (no body sed) |
-| strelka somatic (via manta) | `call_strelka_somatic_manta` + `merge_strelka_somatic_manta` | strelka2, manta, bcftools | same pipeline on somatic config; read-only target BED + header-only rename |
+| merge_strelka_manta | `merge_strelka_manta` | bcftools + rename helper | upstream `{params.indel}` bug fixed (single concat+sort); header-only sample rename via `scripts/rename_vcf_samples.py` (no body sed); accepts real Strelka2 germline headers (`{pair_id}_NC` WES, `{pair_id}_T`/`{pair_id}_NC` WGS) and optionally maps `TUMOR`/`NORMAL`, failing closed on unexpected sample headers |
+| strelka somatic (via manta) | `call_strelka_somatic_manta` + `merge_strelka_somatic_manta` | strelka2, manta, bcftools | same pipeline on somatic config; read-only target BED + header-only strict `NORMAL`/`TUMOR` rename |
 | CM_cnv | `CM_cnv` | touch | empty tumour/normal CNV beds (upstream default); `when` gated on `!config.skip_caveman` |
 | CM_call / CM_flag | `CM_call` / `CM_flag` | caveman 1.15.3 (envs/caveman.yaml + envs/caveman.post-deploy.sh) | `-td 2 -nd 2 -seqType WGS -no-flagging`, flag with `-umv .`; `-ignore-file` fed a one-region bed on a contig absent from the reference (upstream passes `""`, which caveman 1.15.3 rejects — same "no ignore regions" semantics); flagger gets real `-c`/`-v` configs from `test/fixtures/flag` (GRCh38 params verbatim, bed-based flags dropped — no chr21 flag data) plus empty `-b`/`-ab` dirs and `-t genomic` (upstream's `""`/`""`/`"genome"` are rejected by cgpFlagCaVEMan 1.15.3); `when` gated on `!config.skip_caveman` |
 | CM_germ_flag | `CM_germ_flag` | bcftools | `-e 'DP<=30' -s LowDP --mode x`; `when` gated on `!config.skip_caveman` |
@@ -306,7 +319,7 @@ does not ship non-human references.
 | loop_vcf2maf_germ_paired | `vcf2maf_germ_strelkamanta` / `vcf2maf_germ_caveman` | vcf2maf 1.6.22 | TUMOUR/NORMAL for CaVEMan; gated on `vep_cache_ready` (`vcf2maf_germ_caveman` additionally on `!config.skip_caveman`) |
 | unpaired WES vcf2maf tail (freebayes) | `vcf2maf_unpaired_freebayes` | vcf2maf 1.6.22, bcftools | FreeBayes VCF sorted with `bcftools sort` before vcf2maf (upstream `360c81d6`; `bcftools` added to the VEP env) |
 | merge_loop (somatic) | `merge_paired_maf` | merge_maf.R (verbatim) | driven via scripts/smk.R shim |
-| merge_paired_vcf | `merge_paired_vcf` | merge_caller_vcfs.py (audit-fixed) + pysam | splits multiallelic records into one biallelic record per ALT with projected AD/GT/INFO (preserves every allele), resolves explicit `{pair_id}_T`/`{pair_id}_NC` sample columns and TUMOR/NORMAL aliases without positional guessing, populates `CALLER_FILTERS`/`CALLER_QUALS`/`CONSENSUS_PASS`/`TUMOR_SAMPLE`/`NORMAL_SAMPLE` + consensus FILTER, atomic output |
+| merge_paired_vcf | `merge_paired_vcf` | merge_caller_vcfs.py (audit-fixed) + pysam | splits multiallelic records into one biallelic record per ALT with projected AD/GT/INFO (preserves every allele), preserves caller-only INFO/FORMAT definitions and values from every input header (e.g. VarDict `STATUS`/`SSF`, VarScan2/MuSE `SOMATIC`, Mutect2 `TLOD`), resolves explicit `{pair_id}_T`/`{pair_id}_NC` sample columns and TUMOR/NORMAL aliases without positional guessing, populates `CALLER_FILTERS`/`CALLER_QUALS`/`CONSENSUS_PASS`/`TUMOR_SAMPLE`/`NORMAL_SAMPLE` + consensus FILTER, atomic output |
 | merge_loop_germline | `merge_paired_germ_maf` | merge_maf.R (verbatim) | `skip_caveman = true` uses companion `merge_paired_germ_maf_no_caveman` (same output; Strelka2+Manta MAF only) |
 | make_region_bed_list + flag_mutation_pairead_maf | `make_region_bed_list` + `flag_mutation_pairead_maf` | flag_mutation_maf.R (verbatim) | empty bed_list = header-only TSV |
 | run_cancer_report | `run_cancer_report` | R >=4.4 (knitr, gpgr via post-deploy) | only MAF/panel/Rmd params; CNV/QC params unset (NULL) as in upstream default path |
@@ -316,7 +329,7 @@ does not ship non-human references.
 | CNA_exomedepth | `CNA_exomedepth` | ExomeDepth 1.1.18 | fail-closed call/annotation/counts; explicit fixture fallback, annotation-fallback and `zero_calls` sidecars; atomic RDS/TSV; upstream counts over hardcoded exons.hg19 (dead `target.file` read) — port keeps that and adds `use_target_bed` for the mini fixture |
 | CNA_ASCAT / ASCAT_EXTRACT_PURITYPLOIDY | `CNA_ASCAT` / `ASCAT_EXTRACT_PURITYPLOIDY` | ASCAT 3.2.0, alleleCounter | fail-closed `ASCAT.R` with validated explicit `ascat_gender`/`ascat_chroms`/GC/rt config; `ascat_pp.R` rejects NULL rdata without fixture provenance and copies the sidecar; atomic outputs |
 | WGS mapping/recal/QC | shared `00_common` rules | bwa/gatk4/picard | upstream WGS map_reads/markdup/BQSR/recal_link are identical to WES |
-| WGS callers (no exome restrictions) | `rules/91_wgs_callers.oxoflow` | gatk4/muse/vardict/varscan/strelka2/manta (conda envs) | no `--intervals`/`--callRegions`/`--exome`; Manta emits somaticSV; germline Strelka takes BOTH bams (WES: normal only); vardict regions from staged `.fai` (`vardict_wgs_bed`); WGS MuSE intentionally no target filter |
+| WGS callers (no exome restrictions) | `rules/91_wgs_callers.oxoflow` | gatk4/muse/vardict/varscan/strelka2/manta (conda envs) | no `--intervals`/`--callRegions`/`--exome`; Manta emits somaticSV; germline Strelka takes BOTH bams (WES: normal only) and merges real `{pair_id}_T`/`{pair_id}_NC` headers (`_wgs`); vardict regions from staged `.fai` (`vardict_wgs_bed_wgs`); WGS MuSE intentionally no target filter |
 | RNA STAR | `STAR_index` + `STAR_1_pass` / `STAR_arriba_map` / `STAR_mut_map` / `STAR_isofox_map` | STAR 2.7.11b | one-time `STAR_index` under output_dir; per-pair rules consume index read-only; `SJ.filt` keeps all contigs (no chr1/2/X/Y regex) |
 | WGS picard_collect_wgs / picard_flength_wgs | `picard_collect_wgs_{tumor,normal}` / `picard_flength_wgs_{tumor,normal}` | picard | CollectWgsMetrics + CollectInsertSizeMetrics (telomerecat is "departed" upstream — not ported) |
 | SV_delly chain | `SV_delly` → `SV_delly_sample_tsv` → `SV_delly_filter_somatic` → `SV_delly_to_vcf` → `delly_filter` → `delly2bnd` | delly 1.7.2 (envs/delly.yaml), bcftools | verbatim; `delly2bnd.py` verbatim (upstream env lacks cyvcf2 — added to envs/clindet.yaml, upstream bug) |
@@ -378,7 +391,10 @@ Explicitly excluded (see the per-rule list below):
 - **Genome config split** (per-genome YAML + `load_genome_configs.smk`) —
   the port intentionally keeps a flat `[config]` surface.
 
-No default WES/WGS behavior changed beyond the FreeBayes sort.
+Within that upstream refresh itself, no default WES/WGS behavior changed
+beyond the FreeBayes sort. The audit-remediation changes in this port
+(staged-reference wiring, multiallelic merge, MuSE WES target filtering,
+header-only Strelka merges) are separate and documented above.
 
 #
 ## Not ported (per-rule, upstream family list)
@@ -439,9 +455,28 @@ fixtures and stubbed external-tool boundaries:
   no-filter branches.
 - `test/test_rna_rules.py` — one-time STAR index, per-pair STAR mapping with
   all-contig SJ output, concurrent read-only index use, and TRUST4 setup/pair
-  rules (pre-staged, pinned clone, offline failure, no pair git).
-- `test/test_static_guards.py` — mutation tests proving each static guard fails
-  when its fix is reverted.
+  rules (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
+  branches, no pair git).
+- `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
+  CaVEMan `CM_call`/`CM_flag` staged `.fai` and stale cleanup; `SV_delly`,
+  `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
+  stub and breakpoint-base assertions), `SV_svaba`; WGS callers
+  (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,
+  `varscan2_mpileup_wgs`, `vardict_wgs_bed_wgs`, `vardict_paired_mode_wgs`),
+  WGS Picard stats, and WGS Manta/Strelka rules — all assert staged-reference
+  arguments and failure/stale cleanup.
+- `test/test_optional_rna.py` — executed non-STAR/TRUST4 RNA branches:
+  `arriba_fusion`, `isofox_call`, `SplitNCigarReads`, RNA
+  HaplotypeCaller/Mutect2/FilterMutectCalls, `norm_filter_*`, LoFreq,
+  VarDict/FreeBayes/VarScan single-mode callers, and all 20 `vcf2maf_*`
+  rules (WES paired/germline/unpaired plus RNA), with staged-reference,
+  numeric/output, failure and stale-output assertions.
+- `test/test_optional_shells.py` — executed opt-in `apply_base_quality_
+  recalibration_*` (tumor/normal/unpaired, scratch-dir cleanup),
+  `sequenza_bam2seqz`/`sequenza_seqz_binning`, and `freec_config` paths.
+- `test/test_static_guards.py` — mutation tests for every guard family in
+  `audit_guard_errors` (each representative mutation must make the audit fail
+  with the expected diagnostic).
 
 These suites require `pysam` and (for the R tests) `Rscript`; CI installs both
 (`r-base-core` + `pip install pysam`). The R suite stubs only external package

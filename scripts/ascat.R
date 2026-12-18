@@ -21,13 +21,11 @@ output_rdata <- getAbsolutePath(snakemake@output[['rdata']])
 threads <- as.numeric(snakemake@threads)
 
 ## ASCAT config
-alleles.prefix <- snakemake@params[['allelesprefix']]
-loci.prefix <- snakemake@params[['lociprefix']]
+alleles.prefix_param <- snakemake@params[['allelesprefix']]
+loci.prefix_param <- snakemake@params[['lociprefix']]
 GCcontentfile <- snakemake@params[['GCcontentfile']]
 rp_file <- snakemake@params[['replictimingfile']]
 
-alleles.prefix <- paste0(getAbsolutePath(alleles.prefix), "/")
-loci.prefix <- paste0(getAbsolutePath(loci.prefix), "/")
 if (length(GCcontentfile) == 0 || is.null(GCcontentfile) ||
     !nzchar(as.character(GCcontentfile)[1])) {
   GCcontentfile <- NULL
@@ -47,13 +45,6 @@ if (length(rp_file) == 0 || is.null(rp_file) ||
   }
 }
 
-if (!dir.exists(loci.prefix)) {
-  stop("ASCAT loci prefix directory does not exist: ", loci.prefix, call. = FALSE)
-}
-if (!dir.exists(alleles.prefix)) {
-  stop("ASCAT alleles prefix directory does not exist: ", alleles.prefix, call. = FALSE)
-}
-
 # Explicit gender/chroms config with validation (no hardcoded XX / c(1:22)).
 gender_raw <- snakemake@params[['gender']]
 if (is.null(gender_raw) || !nzchar(as.character(gender_raw))) {
@@ -64,6 +55,9 @@ if (!gender %in% c("XX", "XY")) {
   stop("ASCAT param gender must be XX or XY, got: ", gender, call. = FALSE)
 }
 
+# ASCAT chrom_names is a mixed numeric/character vector upstream
+# (default c(1:22, "X")); accept positive integers and X/Y without coercing
+# sex chromosomes to NA.
 chroms_param <- snakemake@params[['chroms']]
 chroms_text <- paste(as.character(chroms_param), collapse = ",")
 chrom_parts <- trimws(strsplit(chroms_text, ",", fixed = TRUE)[[1]])
@@ -71,15 +65,55 @@ chrom_parts <- chrom_parts[nzchar(chrom_parts)]
 if (!length(chrom_parts)) {
   stop("ASCAT param chroms must be a non-empty comma-separated list", call. = FALSE)
 }
-chrom_names <- suppressWarnings(as.numeric(chrom_parts))
-if (any(is.na(chrom_names)) || any(chrom_names <= 0) ||
-    any(chrom_names != floor(chrom_names))) {
-  stop("ASCAT param chroms must contain positive integers, got: ",
-       chroms_text, call. = FALSE)
+chrom_values <- vector("list", length(chrom_parts))
+chrom_keys <- character(length(chrom_parts))
+for (i in seq_along(chrom_parts)) {
+  token <- chrom_parts[i]
+  if (grepl("^[1-9][0-9]*$", token)) {
+    value <- suppressWarnings(as.integer(token))
+    if (is.na(value)) {
+      stop("ASCAT param chroms has an out-of-range integer: ", token,
+           call. = FALSE)
+    }
+    chrom_values[[i]] <- value
+    chrom_keys[i] <- as.character(value)
+  } else if (token %in% c("X", "Y")) {
+    chrom_values[[i]] <- token
+    chrom_keys[i] <- token
+  } else {
+    stop("ASCAT param chroms must contain positive integers or X/Y, got: ",
+         chroms_text, call. = FALSE)
+  }
 }
-if (anyDuplicated(chrom_names)) {
+if (anyDuplicated(chrom_keys)) {
   stop("ASCAT param chroms contains duplicates: ", chroms_text, call. = FALSE)
 }
+chrom_names <- unlist(chrom_values, use.names = FALSE)
+
+# Prefix layouts: the mini fixture passes directories ending in "/" whose
+# files are <dir>/<chrom>.txt; upstream clindet passes file prefixes such as
+# .../G1000_loci_hg19_chr where ASCAT itself forms <prefix><chrom>.txt.
+# Support both without unconditionally appending "/".
+resolve_ascat_prefix <- function(value, label, first_chrom) {
+  if (is.null(value) || length(value) == 0 || !nzchar(as.character(value)[1])) {
+    stop(label, " prefix is required", call. = FALSE)
+  }
+  raw <- getAbsolutePath(as.character(value)[1])
+  if (dir.exists(raw)) {
+    return(paste0(sub("/+$", "", raw), "/"))
+  }
+  probe <- paste0(raw, as.character(first_chrom), ".txt")
+  if (file.exists(probe)) {
+    return(raw)
+  }
+  stop(label, " prefix is invalid: expected a directory prefix (fixture ",
+       "layout) or an upstream file prefix where ", probe, " exists",
+       call. = FALSE)
+}
+loci.prefix <- resolve_ascat_prefix(loci.prefix_param, "ASCAT loci",
+                                    chrom_names[1])
+alleles.prefix <- resolve_ascat_prefix(alleles.prefix_param, "ASCAT alleles",
+                                       chrom_names[1])
 
 fixture_fallback <- if ("fixture_fallback" %in% names(snakemake@params)) {
   snakemake@params[['fixture_fallback']]

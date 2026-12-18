@@ -56,6 +56,8 @@ ascat.prepareHTS <- function(...) {
           paste0("gender=", a$gender),
           paste0("genome=", a$genomeVersion),
           paste0("chroms=", paste(a$chrom_names, collapse = ",")),
+          paste0("lociprefix=", a$loci.prefix),
+          paste0("allelesprefix=", a$alleles.prefix),
           paste0("threads=", a$nthreads))
   if (stub_mode() == "fail_prepare") stop("ASCAT prepareHTS failed: out of memory")
   invisible(NULL)
@@ -134,6 +136,10 @@ sequenza.results <- function(sequenza.extract, cp.table = NULL, sample.id = NULL
 setClass("StubExomeDepth", slots = c(CNV.calls = "data.frame"))
 getBamCounts <- function(bed.frame, bam.files, include.chr, referenceFasta) {
   if (stub_mode() == "ed_counts_fail") stop("getBamCounts failed: samtools missing")
+  capture("ed_counts",
+          paste0("include_chr=", include.chr),
+          paste0("chrom1=", bed.frame$chromosome[1]),
+          paste0("rows=", nrow(bed.frame)))
   n <- nrow(bed.frame)
   prefix <- if (isTRUE(include.chr)) "chr" else ""
   data.frame(

@@ -277,14 +277,23 @@ def check_no_container_directives():
                   "%s: rule %s has no conda/pixi environment" % (rel, name))
 
 
-def audit_guard_errors(rules):
+def audit_guard_errors(rules, files=None, main_text=None):
     """Static guards for the live-audit fixes; returned as a list so tests
-    can mutate rule dictionaries and prove each guard catches regressions."""
+    can mutate rule dictionaries/files and prove each guard catches regressions.
+
+    `files` optionally maps repo-relative paths to replacement contents, and
+    `main_text` optionally replaces main.oxoflow, for mutation tests."""
     errs = []
+    files = files or {}
 
     def need(cond, msg):
         if not cond:
             errs.append(msg)
+
+    def text_of(rel):
+        if rel in files:
+            return files[rel]
+        return (ROOT / rel).read_text()
 
     staged_ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
     staged_fai = staged_ref + ".fai"
@@ -298,6 +307,9 @@ def audit_guard_errors(rules):
              "%s lazily runs bwa index on the input reference" % name)
         need("samtools faidx {config.reference}" not in sh,
              "%s lazily runs samtools faidx on the input reference" % name)
+        if name != "reference_index":
+            need("{config.reference}" not in block,
+                 "%s references input config.reference instead of staged reference" % name)
         need(not re.search(r"bgzip\s+-kc\s+\{input\.bed\}", sh),
              "%s rewrites the shared target BED index inline" % name)
         need(not re.search(r"sed\s+-i[^\n]*(TUMOR|NORMAL)", sh),
@@ -307,6 +319,10 @@ def audit_guard_errors(rules):
                  "%s must consume staged target_bed_index inputs" % name)
             need("bgzip" not in sh and "tabix" not in sh and "rm -f {input.bed}" not in sh,
                  "%s still writes/deletes the shared target BED index" % name)
+    for name in ("CM_call", "CM_flag"):
+        b = rules.get(name, {}).get("block", "")
+        need(staged_fai in b and "ref_fai" in b,
+             "%s must consume the staged reference .fai" % name)
 
     for name in ("reference_index", "reference_bwa_index", "target_bed_index", "known_sites_index", "STAR_index"):
         need(name in rules, "missing %s rule" % name)
@@ -356,13 +372,30 @@ def audit_guard_errors(rules):
          "STAR_1_pass SJ filter predicate changed")
     need("STAR_index" in rules and "genomeGenerate" in rules["STAR_index"]["shell"],
          "STAR_index rule must run genomeGenerate once")
-    for name in ("merge_strelka_manta", "merge_strelka_somatic_manta",
-                 "merge_strelka_manta_wgs", "merge_strelka_somatic_manta_wgs"):
+    for name in ("merge_strelka_manta_wgs", "merge_strelka_somatic_manta",
+                 "merge_strelka_somatic_manta_wgs"):
         sh = rules.get(name, {}).get("shell", "")
         need("rename_vcf_samples.py" in sh,
              "%s must use the header-only VCF sample rename helper" % name)
-        need("--rename TUMOR=" in sh and "--rename NORMAL=" in sh,
-             "%s must rename TUMOR/NORMAL explicitly" % name)
+        if name == "merge_strelka_manta_wgs":
+            need("--optional-rename TUMOR={pair_id}_T" in sh and
+                 "--optional-rename NORMAL={pair_id}_NC" in sh,
+                 "%s must map TUMOR/NORMAL when present" % name)
+            need("--expect-sample {pair_id}_T" in sh and
+                 "--expect-sample {pair_id}_NC" in sh,
+                 "%s must expect the real WGS germline samples {pair_id}_T/_NC" % name)
+        else:
+            need("--rename TUMOR={pair_id}_T" in sh and
+                 "--rename NORMAL={pair_id}_NC" in sh,
+                 "%s must rename somatic TUMOR/NORMAL explicitly" % name)
+    germ_wes = rules.get("merge_strelka_manta", {}).get("shell", "")
+    need("rename_vcf_samples.py" in germ_wes,
+         "merge_strelka_manta must use the header-only VCF sample rename helper")
+    need("--optional-rename TUMOR={pair_id}_T" in germ_wes and
+         "--optional-rename NORMAL={pair_id}_NC" in germ_wes,
+         "merge_strelka_manta must optionally map TUMOR/NORMAL")
+    need("--expect-sample {pair_id}_NC" in germ_wes,
+         "merge_strelka_manta must expect the real WES germline sample {pair_id}_NC")
     for name in ("merge_paired_vcf", "merge_unpaired_vcf"):
         sh = rules.get(name, {}).get("shell", "")
         need("--param tumor_sample" in sh,
@@ -376,7 +409,8 @@ def audit_guard_errors(rules):
     need("bcftools view -T {input[2]}" in vn_muse.get("shell", "") and
          '"wes"' in vn_muse.get("shell", ""),
          "vcf_norm_muse must restrict WES records with bcftools view -T")
-    main_text = (ROOT / "main.oxoflow").read_text()
+    if main_text is None:
+        main_text = (ROOT / "main.oxoflow").read_text()
     need("cnv_fixture_fallback = false" in main_text,
          "cnv_fixture_fallback must default to false")
     need("ascat_gender" in main_text and "ascat_chroms" in main_text,
@@ -401,7 +435,7 @@ def audit_guard_errors(rules):
             continue
         need("git clone" not in r["shell"],
              "%s contains git clone; TRUST4 setup must be a dedicated one-time rule" % name)
-    merge_py = (ROOT / "scripts/merge_caller_vcfs.py").read_text()
+    merge_py = text_of("scripts/merge_caller_vcfs.py")
     need("len(rec.alleles) < 3" not in merge_py,
          "merge_caller_vcfs.py still drops multiallelic records")
     need("CALLER_FILTERS" in merge_py and "CONSENSUS_PASS" in merge_py and
@@ -409,7 +443,7 @@ def audit_guard_errors(rules):
          "merge_caller_vcfs.py must populate provenance INFO")
     for tool_script in ("scripts/ascat.R", "scripts/sequenza_call.R",
                         "scripts/exomedepth.R"):
-        text = (ROOT / tool_script).read_text()
+        text = text_of(tool_script)
         need("fixture_fallback_allowed" in text,
              "%s lacks explicit fixture-fallback gating" % tool_script)
         need("atomic_save" in text or "atomic_write" in text,
