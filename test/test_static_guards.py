@@ -185,6 +185,24 @@ class StaticGuardMutationTests(unittest.TestCase):
                     ("%s must depend on STAR_index completion marker" % name) in e
                     for e in errs), errs)
 
+    def test_star_sj_contig_regex_regression_is_caught(self):
+        self.rules["STAR_1_pass"]["shell"] = self.rules["STAR_1_pass"]["shell"].replace(
+            "$6==0 && $5>0 && $7>0", "$1~/(chr)?[1-2XY]/ && $6==0")
+        self.assert_caught("STAR_1_pass still drops novel junctions")
+
+    def test_missing_rename_helper_is_caught(self):
+        for name in ("merge_strelka_manta", "merge_strelka_manta_wgs",
+                     "merge_strelka_somatic_manta",
+                     "merge_strelka_somatic_manta_wgs"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "rename_vcf_samples.py", "cp")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must use the header-only VCF sample rename helper" % name) in e
+                    for e in errs), errs)
+
     def test_star_sj_predicate_change_is_caught(self):
         self.rules["STAR_1_pass"]["shell"] = self.rules["STAR_1_pass"]["shell"].replace(
             "$6==0 && $5>0 && $7>0", "$6==1")
