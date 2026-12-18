@@ -171,18 +171,11 @@ output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair
 resources = { threads = 10 }
 description = "MuSE call (upstream muse_call)"
 shell = """set -euo pipefail
-if [ -x /MuSE/bin/MuSE ]; then
-    MUSE_BIN=/MuSE/bin/MuSE
-elif [ -x /usr/local/bin/MuSE ]; then
-    # biocontainers images ship MuSE at /usr/local/bin (live: neither
-    # /MuSE/bin/MuSE nor PATH matched inside the galaxy-depot image)
-    MUSE_BIN=/usr/local/bin/MuSE
-elif command -v MuSE >/dev/null 2>&1; then
-    MUSE_BIN=MuSE
-else
-    echo "ERROR: Cannot find MuSE executable. Tried /MuSE/bin/MuSE and MuSE in PATH." >&2
+if ! command -v MuSE >/dev/null 2>&1; then
+    echo "ERROR: MuSE not found on PATH (expected from envs/muse.yaml)" >&2
     exit 1
 fi
+MUSE_BIN=$(command -v MuSE)
 $MUSE_BIN call -f {input.reference} -O {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/{pair_id} -n {threads} {input.Tum} {input.NC}"""
 [rules.environment]
 conda = "envs/muse.yaml"
@@ -195,18 +188,11 @@ output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair
 resources = { threads = 10 }
 description = "MuSE sump with dbSNP (upstream muse_sump)"
 shell = """set -euo pipefail
-if [ -x /MuSE/bin/MuSE ]; then
-    MUSE_BIN=/MuSE/bin/MuSE
-elif [ -x /usr/local/bin/MuSE ]; then
-    # biocontainers images ship MuSE at /usr/local/bin (live: neither
-    # /MuSE/bin/MuSE nor PATH matched inside the galaxy-depot image)
-    MUSE_BIN=/usr/local/bin/MuSE
-elif command -v MuSE >/dev/null 2>&1; then
-    MUSE_BIN=MuSE
-else
-    echo "ERROR: Cannot find MuSE executable. Tried /MuSE/bin/MuSE and MuSE in PATH." >&2
+if ! command -v MuSE >/dev/null 2>&1; then
+    echo "ERROR: MuSE not found on PATH (expected from envs/muse.yaml)" >&2
     exit 1
 fi
+MUSE_BIN=$(command -v MuSE)
 $MUSE_BIN sump -I {input[0]} -O {output[0]} -E -n {threads} -D {config.dbsnp_gz}"""
 [rules.environment]
 conda = "envs/muse.yaml"

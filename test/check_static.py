@@ -185,9 +185,44 @@ def check_config_dir_cleanup_mock(rules):
             shutil.rmtree(str(tmp), ignore_errors=True)
 
 
+def check_no_container_directives():
+    """Every rule must use a repo-local conda/pixi env: no docker/singularity
+    directive may remain in any *.oxoflow file (table form, inline table, or
+    environment.docker-style key)."""
+    container_re = re.compile(
+        r'(?i)(?:^\s*|[{,]\s*|\benvironment\.)["\']?'
+        r'(docker|singularity)["\']?\s*='
+    )
+    env_ref_re = re.compile(
+        r'(?m)^\s*(conda|pixi|mamba|venv)\s*=\s*"([^"]+)"'
+    )
+    for path in sorted(ROOT.rglob("*.oxoflow")):
+        rel = str(path.relative_to(ROOT))
+        for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+            stripped = raw.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            m = container_re.search(raw)
+            if m:
+                check(False, "%s:%d declares a %s environment directive; "
+                             "convert it to a repo-local conda/pixi spec" % (
+                                 rel, lineno, m.group(1).lower()))
+        for m in env_ref_re.finditer(path.read_text()):
+            kind, spec = m.group(1), m.group(2)
+            if kind in ("conda", "pixi"):
+                target = ROOT / spec
+                check(target.is_file() and str(target.resolve()).startswith(
+                          str(ROOT.resolve()) + os.sep),
+                      "%s: %s env spec %r is missing or outside the repository" % (
+                          rel, kind, spec))
+
+
 def main():
     meta = json.loads((ROOT / "metadata.json").read_text())
     rules = parse_rules()
+
+    # ---- no container directives; all env specs are repo-local ------------
+    check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
     check(len(rules) == 189, "expected 189 rule definitions, parsed %d" % len(rules))
@@ -213,7 +248,7 @@ def main():
         ("gatk4", "envs/gatk4.yaml"),
         ("vardict-java", "envs/vardict.yaml"),
         ("muse", "envs/muse.yaml"),
-        ("caveman", "Singularity/Docker image"),
+        ("caveman", "envs/caveman.yaml"),
     ]:
         entry = next((t for t in tools if t.lower().startswith(prefix)), None)
         check(entry is not None and needle in entry,

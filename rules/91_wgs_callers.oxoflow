@@ -139,21 +139,14 @@ output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair
 resources = { threads = 10 }
 description = "MuSE call whole-genome (upstream WGS muse_call — no -l regions)"
 shell = """set -euo pipefail
-if [ -x /MuSE/bin/MuSE ]; then
-    MUSE_BIN=/MuSE/bin/MuSE
-elif [ -x /usr/local/bin/MuSE ]; then
-    # biocontainers images ship MuSE at /usr/local/bin (live: neither
-    # /MuSE/bin/MuSE nor PATH matched inside the galaxy-depot image)
-    MUSE_BIN=/usr/local/bin/MuSE
-elif command -v MuSE >/dev/null 2>&1; then
-    MUSE_BIN=MuSE
-else
-    echo "ERROR: Cannot find MuSE executable. Tried /MuSE/bin/MuSE and MuSE in PATH." >&2
+if ! command -v MuSE >/dev/null 2>&1; then
+    echo "ERROR: MuSE not found on PATH (expected from envs/muse.yaml)" >&2
     exit 1
 fi
+MUSE_BIN=$(command -v MuSE)
 $MUSE_BIN call -f {input.reference} -O {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/{pair_id} -n {threads} {input.Tum} {input.NC}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/muse%3A2.1.2--h3b3e331_3"
+conda = "envs/muse.yaml"
 
 [[rules]]
 name = "muse_sump_wgs"
@@ -163,19 +156,14 @@ output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair
 resources = { threads = 10 }
 description = "MuSE sump with dbSNP (upstream WGS muse_sump)"
 shell = """set -euo pipefail
-if [ -x /MuSE/bin/MuSE ]; then
-    MUSE_BIN=/MuSE/bin/MuSE
-elif [ -x /usr/local/bin/MuSE ]; then
-    MUSE_BIN=/usr/local/bin/MuSE
-elif command -v MuSE >/dev/null 2>&1; then
-    MUSE_BIN=MuSE
-else
-    echo "ERROR: Cannot find MuSE executable. Tried /MuSE/bin/MuSE and MuSE in PATH." >&2
+if ! command -v MuSE >/dev/null 2>&1; then
+    echo "ERROR: MuSE not found on PATH (expected from envs/muse.yaml)" >&2
     exit 1
 fi
+MUSE_BIN=$(command -v MuSE)
 $MUSE_BIN sump -I {input[0]} -O {output[0]} -E -n {threads} -D {config.dbsnp_gz}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/muse%3A2.1.2--h3b3e331_3"
+conda = "envs/muse.yaml"
 
 # --------------------------------------------------------------- Mutect2 ----
 [[rules]]
@@ -194,7 +182,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "M2_SNC_wgs"
@@ -212,7 +200,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "M2_contam_wgs"
@@ -233,7 +221,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk CalculateContamination -I {input.T} -matched {input.NC} -tumor-segmentation {output[0]} -O {output[1]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "mutect2_wgs"
@@ -252,7 +240,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 if [ -n "{config.wgs_pon}" ]; then PON_ARG="-pon {config.wgs_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 [[rules]]
 name = "M2_filter_wgs"
@@ -273,7 +261,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk FilterMutectCalls -R {input.ref} -V {input.vcf} --contamination-table {input.ctam} --stats {input.vcf}.stats --tumor-segmentation {input.seg} -O {output[0]}"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # ------------------------------------------------------- HaplotypeCaller ----
 [[rules]]
@@ -293,7 +281,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk HaplotypeCaller -R {input.ref} -I {input.Tum} -I {input.NC} -O {output[0]} --native-pair-hmm-threads {threads} --annotate-with-num-discovered-alleles -A UniqueAltReadCount -A ReferenceBases -A PossibleDeNovo -A Coverage -A DepthPerAlleleBySample -A DepthPerSampleHC -A StrandBiasBySample -A StrandOddsRatio"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/gatk4%3A4.6.2.0--py310hdfd78af_1"
+conda = "envs/gatk4.yaml"
 
 # --------------------------------------------------------------- varscan2 ----
 [[rules]]
@@ -424,7 +412,7 @@ shell = """set -euo pipefail
 vardict-java -G {input.reference} -th {threads} -c 1 -S 2 -E 3 -g 4 -f 0.01 -N '{pair_id}_T|{pair_id}_NC' -b "{input.bam}|{input.normal}" {input.regions} | testsomatic.R | var2vcf_paired.pl -N '{pair_id}_T|{pair_id}_NC' -f 0.01 > {output[0]}
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: vardict_paired_mode_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
-singularity = "https://depot.galaxyproject.org/singularity/vardict-java%3A1.8.3--hdfd78af_0"
+conda = "envs/vardict.yaml"
 
 [[rules]]
 name = "vardict_filter_somatic_wgs"

@@ -1,0 +1,8 @@
+# Delly 1.7.2 — conda port of the default WGS singularity image
+# delly:1.7.2--h4d20210_0 (bioconda delly 1.7.2, same build string).
+name: delly
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - delly=1.7.2=h4d20210_0

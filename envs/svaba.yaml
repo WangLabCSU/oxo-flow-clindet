@@ -1,0 +1,8 @@
+# svaba 1.2.0 — conda port of the WGS singularity image
+# svaba:1.2.0--h69ac913_1 (bioconda svaba 1.2.0, same build string).
+name: svaba
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - svaba=1.2.0=h69ac913_1

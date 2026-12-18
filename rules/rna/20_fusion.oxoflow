@@ -13,10 +13,10 @@
 #     (real file: {sample}.STAR.genome.sorted.bam) — the port points at the
 #     real file (documented deviation).
 #   - arriba database paths: known_fusions / protein_domains / cytobands point
-#     INSIDE the container image (/arriba_v2.4.0/database/...) while the
-#     blacklist is a local file. The container-internal paths only resolve
-#     when the singularity image is used as-is; set the config keys to local
-#     copies if the image changes.
+#     INSIDE the conda package's database directory
+#     ($CONDA_PREFIX/var/lib/arriba/<file>_v2.4.0.*) while the blacklist is a
+#     local file. Point the config keys at that directory for real hg38 runs
+#     (the mini fixture uses local copies matching the 922 bp reference).
 #   - TRUST4 git-clones https://github.com/liulab-dfci/TRUST4.git into
 #     config.trust4_dir at RULE RUNTIME when config.trust4_f is missing
 #     (network side effect, not a setup step). Upstream clones unpinned
@@ -43,9 +43,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/fusion/{pair_id}_arriba_fusion.tsv" ]
 resources = { threads = 1 }
 description = "arriba fusion calling (upstream arriba_fusion; -k and -t both carry the known_fusions file upstream)"
-shell = """/arriba_v2.4.0/arriba -x {input.bam} -o {output[0]} -a {config.reference} -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}"""
+shell = """arriba -x {input.bam} -o {output[0]} -a {config.reference} -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}"""
 [rules.environment]
-singularity = "docker://uhrigs/arriba:2.4.0"
+conda = "envs/arriba.yaml"
 
 [[rules]]
 name = "arriba_draw"
@@ -58,9 +58,9 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/fusion/{pair_id}_arriba_fusion.pdf" ]
 resources = { threads = 1 }
 description = "arriba draw_fusions.R (upstream arriba_draw; input bam fixed — upstream waits for .STAR.genome.sort.bam which is never produced; the real file is .STAR.genome.sorted.bam)"
-shell = """/arriba_v2.4.0/draw_fusions.R --fusions={input.tsv} --alignments={input.bam} --output={output[0]} --annotation={config.rna_gtf} --cytobands={config.arriba_cytobands} --proteinDomains={config.arriba_protein_domains}"""
+shell = """draw_fusions.R --fusions={input.tsv} --alignments={input.bam} --output={output[0]} --annotation={config.rna_gtf} --cytobands={config.arriba_cytobands} --proteinDomains={config.arriba_protein_domains}"""
 [rules.environment]
-singularity = "docker://uhrigs/arriba:2.4.0"
+conda = "envs/arriba.yaml"
 
 # -------------------------------------------------------------- TRUST4 ------
 [[rules]]
