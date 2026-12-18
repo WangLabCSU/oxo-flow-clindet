@@ -66,7 +66,7 @@ name = "merge_strelka_manta"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
-description = "merge Strelka2 germline variants + header-only sample rename (WES germline uses {pair_id}_NC; optional TUMOR/NORMAL mapping; no body sed)"
+description = "merge Strelka2 germline variants + header-only sample rename (WES germline uses the normal sample; optional TUMOR/NORMAL mapping; no body sed)"
 shell = """set -euo pipefail
 TMP_VCF={output[0]}.sorted.tmp
 trap 'rm -f "$TMP_VCF"' EXIT

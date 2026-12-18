@@ -76,7 +76,7 @@ name = "merge_strelka_manta_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
-description = "merge Strelka2 germline variants (WGS; header-only sample handling for real {pair_id}_T/{pair_id}_NC or TUMOR/NORMAL headers; same output path as the WES port so the shared germline tail consumes it)"
+description = "merge Strelka2 germline variants (WGS; header-only sample handling for real pair tumor/normal sample headers or TUMOR/NORMAL; same output path as the WES port so the shared germline tail consumes it)"
 shell = """set -euo pipefail
 TMP_VCF={output[0]}.sorted.tmp
 trap 'rm -f "$TMP_VCF"' EXIT
