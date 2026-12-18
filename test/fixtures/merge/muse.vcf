@@ -1,0 +1,11 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count in genotypes">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Total number of alleles">
+##INFO=<ID=STR,Number=A,Type=String,Description="Per-alt string annotation">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+##FORMAT=<ID=AD,Number=.,Type=Integer,Description="Allelic depths">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	TUMOR	NORMAL
+chr21	1100	.	G	A	70	PASS	AC=1;AN=4;STR=mu	GT:DP:AD	0/1:40:30,10	0/0:40:40,0

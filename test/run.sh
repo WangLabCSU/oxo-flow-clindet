@@ -8,10 +8,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OXO=${OXO:-oxo-flow}
+PY=${PYTHON:-python3}
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/clindet-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-python3 test/check_static.py
+"$PY" test/check_static.py
+# Executed offline regression suites (stubbed external tool boundaries):
+# merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
+# reference/target-BED staging, RNA STAR/TRUST4, and static guard mutations.
+"$PY" test/test_merge_and_rename.py
+"$PY" test/test_static_guards.py
+"$PY" test/test_shared_rules.py
+"$PY" test/test_rna_rules.py
+"$PY" test/test_cnv_shell.py
+"$PY" test/test_cnv_r.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
 # structure checks (run_type-gated behavior is exercised by the dry-run loop).

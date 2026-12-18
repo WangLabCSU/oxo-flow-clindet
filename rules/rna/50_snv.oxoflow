@@ -44,7 +44,7 @@ name = "mutect2_call"
 when = "config.run_type == 'rna'"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
@@ -61,7 +61,7 @@ conda = "envs/gatk4.yaml"
 name = "M2_filter_unpaired_rna"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     vcf = "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Mutect2_raw.vcf"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Mutect2.vcf" ]
@@ -80,7 +80,7 @@ conda = "envs/gatk4.yaml"
 name = "unpaired_freebayes_rna"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bam = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
     regions = "{config.target_bed}"
 }
@@ -96,7 +96,7 @@ name = "norm_filter_freebayes"
 when = "config.run_type == 'rna'"
 input = {
     vcf = "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/freebayes.vcf",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/unpaired/{pair_id}/freebayes.vcf" ]
 description = "bcftools norm+filter freebayes (upstream norm_filter_freebayes; output path has an extra 'unpaired' segment upstream and feeds nothing in the RNA path — vcf2maf consumes the raw dir)"
@@ -112,7 +112,7 @@ name = "call_variants_HaplotypeCaller_rna"
 when = "config.run_type == 'rna'"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
@@ -130,7 +130,7 @@ name = "norm_filter_HaplotypeCaller"
 when = "config.run_type == 'rna'"
 input = {
     vcf = "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/HaplotypeCaller.vcf",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_nf/{pair_id}/HaplotypeCaller.vcf" ]
 description = "bcftools norm+filter HaplotypeCaller (upstream norm_filter_HaplotypeCaller; no 'unpaired' segment unlike freebayes — upstream inconsistency; feeds nothing in the RNA path)"
@@ -146,24 +146,21 @@ name = "unpaired_call_config_strelka_rna"
 when = "config.run_type == 'rna'"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
-    ref = "{config.reference}",
-    bed = "{config.target_bed}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/{pair_id}-Manta.log",
     "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz"
 ]
 resources = { threads = 10 }
-description = "Manta indel candidates on the RNA bam (upstream unpaired_call_config_strelka; upstream plain gzip -k fixed to bgzip+tabix; the Manta directory() output collapses to the vcf.gz file)"
+description = "Manta indel candidates on the RNA bam (upstream unpaired_call_config_strelka; read-only shared target_bed_index; the Manta directory() output collapses to the vcf.gz file)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta
-configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
+configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[0]}"""
 [rules.environment]
@@ -174,25 +171,22 @@ name = "unpaired_call_strelka_manta_rna"
 when = "config.run_type == 'rna'"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
-    bed = "{config.target_bed}"
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/results/variants/variants.vcf.gz",
     "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/{pair_id}-Strelka.log"
 ]
 resources = { threads = 8 }
-description = "Strelka2 germline workflow on the RNA bam, Manta-driven (upstream unpaired_call_strelka_manta — RNA has no normal, so the germline workflow runs on the tumor bam alone)"
+description = "Strelka2 germline workflow on the RNA bam, Manta-driven (upstream unpaired_call_strelka_manta; read-only shared target_bed_index; RNA has no normal)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka
-configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.bed}.gz
+configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.regions_gz}
 {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -213,7 +207,7 @@ conda = "envs/clindet.yaml"
 name = "lofreq_call_up"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     Tum = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/lofreq_raw.vcf" ]
@@ -231,7 +225,7 @@ conda = "envs/lofreq.yaml"
 name = "lofreq_norm_filter"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     vcf = "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/lofreq_raw.vcf"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/lofreq.vcf" ]
@@ -245,7 +239,7 @@ conda = "envs/clindet.yaml"
 name = "unpaired_vardict_single_mode_rna"
 when = "config.run_type == 'rna'"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     regions = "{config.target_bed}",
     bam = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam"
 }
@@ -275,7 +269,7 @@ when = "config.run_type == 'rna'"
 input = {
     regions = "{config.target_bed}",
     tumor = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}-T.mp" ]
 resources = { threads = 2 }
@@ -288,7 +282,7 @@ conda = "envs/clindet.yaml"
 name = "varscan2_call_unpaired_snp_rna"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     tumor = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}-T.mp",
     regions = "{config.target_bed}"
 }
@@ -302,7 +296,7 @@ conda = "envs/clindet.yaml"
 name = "varscan2_call_unpaired_indel_rna"
 when = "config.run_type == 'rna'"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     tumor = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}-T.mp",
     regions = "{config.target_bed}"
 }

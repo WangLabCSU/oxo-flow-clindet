@@ -12,23 +12,20 @@ when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
-    bed = "{config.target_bed}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
     "{config.output_dir}/{config.genome_version}/results/logs/strelka/paired/{pair_id}/{pair_id}-Manta.log"
 ]
-description = "configManta.py tumor/normal SV + indel candidates (upstream call_config_strelka) # -g 4: upstream relies on runWorkflow's node-memory auto-estimate, which under-reports on small boxes and dies at mergeLocusGraph (mergeMemMb=4096 > budget)"
+description = "configManta.py tumor/normal SV + indel candidates (upstream call_config_strelka; read-only shared target_bed_index) # -g 4: upstream relies on runWorkflow's node-memory auto-estimate, which under-reports on small boxes and dies at mergeLocusGraph (mergeMemMb=4096 > budget)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix -p bed {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
-configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
+configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -40,25 +37,22 @@ name = "call_strelka_manta_germline"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
-    bed = "{config.target_bed}"
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz",
     "{config.output_dir}/{config.genome_version}/results/logs/strelka/paired/{pair_id}/{pair_id}-StrelkaManta.log"
 ]
 resources = { threads = 8 }
-description = "configureStrelkaGermlineWorkflow on normal (upstream call_strelka_manta_germline)"
+description = "configureStrelkaGermlineWorkflow on normal (upstream call_strelka_manta_germline; read-only shared target_bed_index)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix -p bed {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
-configureStrelkaGermlineWorkflow.py --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta --callRegions {input.bed}.gz
+configureStrelkaGermlineWorkflow.py --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta --callRegions {input.regions_gz}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -72,11 +66,13 @@ name = "merge_strelka_manta"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
-description = "merge Strelka2 germline variants + rename TUMOR/NORMAL sample ids"
+description = "merge Strelka2 germline variants + header-only sample rename TUMOR/NORMAL (no body sed)"
 shell = """set -euo pipefail
-bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
-sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+TMP_VCF={output[0]}.sorted.tmp
+trap 'rm -f "$TMP_VCF"' EXIT
+rm -f {output[0]} "$TMP_VCF"
+bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o "$TMP_VCF"
+python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --rename TUMOR={pair_id}_T --rename NORMAL={pair_id}_NC
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_manta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -88,9 +84,10 @@ when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
-    bed = "{config.target_bed}"
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/results/variants/somatic.snvs.vcf.gz",
@@ -98,16 +95,12 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/logs/strelka/paired/{pair_id}/{pair_id}-StrelkaSomaticeManta.log"
 ]
 resources = { threads = 8 }
-description = "configureStrelkaSomaticWorkflow with Manta candidates (upstream call_strelka_somatic_manta)"
+description = "configureStrelkaSomaticWorkflow with Manta candidates (upstream call_strelka_somatic_manta; read-only shared target_bed_index)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix -p bed {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
-configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta --callRegions {input.bed}.gz
+configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta --callRegions {input.regions_gz}
 {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[2]}"""
 [rules.environment]
@@ -121,11 +114,13 @@ input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/results/variants/somatic.indels.vcf.gz"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/strelkasomaticmanta.vcf" ]
-description = "merge Strelka2 somatic snvs+indels (upstream merge_strelka_somatic_manta)"
+description = "merge Strelka2 somatic snvs+indels + header-only sample rename TUMOR/NORMAL (upstream merge_strelka_somatic_manta)"
 shell = """set -euo pipefail
-bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
-sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+TMP_VCF={output[0]}.sorted.tmp
+trap 'rm -f "$TMP_VCF"' EXIT
+rm -f {output[0]} "$TMP_VCF"
+bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o "$TMP_VCF"
+python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --rename TUMOR={pair_id}_T --rename NORMAL={pair_id}_NC
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_somatic_manta produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"

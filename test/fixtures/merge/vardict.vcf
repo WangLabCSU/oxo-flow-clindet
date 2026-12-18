@@ -1,0 +1,13 @@
+##fileformat=VCFv4.2
+##contig=<ID=chr21,length=900>
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=AC,Number=A,Type=Integer,Description="Allele count in genotypes">
+##INFO=<ID=AN,Number=1,Type=Integer,Description="Total number of alleles">
+##INFO=<ID=STR,Number=A,Type=String,Description="Per-alt string annotation">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allelic depths">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	mini_T	mini_NC
+chr21	500	.	A	G,T	90	PASS	AC=1,0;AN=4;STR=v1,v2	GT:AD:DP	1/2:8,12,0:20	0/0:20,0,0:20
+chr21	900	.	C	T	70	PASS	AC=1;AN=4;STR=v3	GT:AD:DP	0/1:10,10:20	0/0:20,0:20
+chr21	1000	.	A	C	55	PASS	AC=1;AN=4;STR=v4	GT:AD:DP	0/1:14,6:20	0/0:20,0:20

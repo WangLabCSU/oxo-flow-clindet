@@ -277,6 +277,146 @@ def check_no_container_directives():
                   "%s: rule %s has no conda/pixi environment" % (rel, name))
 
 
+def audit_guard_errors(rules):
+    """Static guards for the live-audit fixes; returned as a list so tests
+    can mutate rule dictionaries and prove each guard catches regressions."""
+    errs = []
+
+    def need(cond, msg):
+        if not cond:
+            errs.append(msg)
+
+    staged_ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
+    staged_fai = staged_ref + ".fai"
+    staged_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz"
+    staged_tbi = staged_gz + ".tbi"
+
+    for name, r in rules.items():
+        sh = r["shell"]
+        block = r["block"]
+        need("bwa index {config.reference}" not in sh,
+             "%s lazily runs bwa index on the input reference" % name)
+        need("samtools faidx {config.reference}" not in sh,
+             "%s lazily runs samtools faidx on the input reference" % name)
+        need(not re.search(r"bgzip\s+-kc\s+\{input\.bed\}", sh),
+             "%s rewrites the shared target BED index inline" % name)
+        need(not re.search(r"sed\s+-i[^\n]*(TUMOR|NORMAL)", sh),
+             "%s uses a global sed sample rename" % name)
+        if "--callRegions" in sh:
+            need("regions_gz" in block and staged_gz in block and "regions_tbi" in block,
+                 "%s must consume staged target_bed_index inputs" % name)
+            need("bgzip" not in sh and "tabix" not in sh and "rm -f {input.bed}" not in sh,
+                 "%s still writes/deletes the shared target BED index" % name)
+
+    for name in ("reference_index", "reference_bwa_index", "target_bed_index", "known_sites_index", "STAR_index"):
+        need(name in rules, "missing %s rule" % name)
+    if "reference_index" in rules:
+        b = rules["reference_index"]["block"]
+        need(staged_ref in b and staged_fai in b and "reference.dict" in b,
+             "reference_index must publish staged fasta/fai/dict under output_dir")
+    for name in ("map_reads_tumor", "map_reads_normal", "map_reads_tumor_unpaired"):
+        b = rules.get(name, {}).get("block", "")
+        need(staged_ref in b and staged_fai in b and staged_ref + ".bwt" in b,
+             "%s must consume the staged reference + bwa index" % name)
+    vn = rules.get("vcf_norm_vardict", {})
+    need(staged_fai in vn.get("block", "") and "samtools faidx" not in vn.get("shell", ""),
+         "vcf_norm_vardict must read staged .fai without lazy faidx")
+    if "target_bed_index" in rules:
+        b = rules["target_bed_index"]["block"]
+        need(staged_gz in b and staged_tbi in b,
+             "target_bed_index must publish staged gz/tbi under output_dir")
+    known_prefix = "{config.output_dir}/{config.genome_version}/results/ref/known_sites/"
+    known_idx_block = rules.get("known_sites_index", {}).get("block", "")
+    need("{config.known_sites1}" in known_idx_block and
+         "{config.known_sites2}" in known_idx_block,
+         "known_sites_index inputs must come from config.known_sites1/2")
+    for name in ("recalibrate_base_qualities_tumor",
+                 "recalibrate_base_qualities_normal",
+                 "recalibrate_base_qualities_tumor_unpaired"):
+        b = rules.get(name, {}).get("block", "")
+        need(known_prefix + "known_sites1.vcf.gz" in b and
+             known_prefix + "known_sites2.vcf.gz" in b,
+             "%s must consume staged known-sites" % name)
+    for name, r in rules.items():
+        need("IndexFeatureFile" not in r["shell"] and "IndexFeatureFile" not in r["block"],
+             "%s lazily writes a known-sites index beside its input" % name)
+    star_block = rules.get("STAR_1_pass", {}).get("block", "")
+    star_shell = rules.get("STAR_1_pass", {}).get("shell", "")
+    need("genomeGenerate" not in star_shell and "rm -rf {config.star_index}" not in star_shell,
+         "STAR_1_pass must not rebuild the shared STAR index")
+    need("STAR_index/.complete" in star_block,
+         "STAR_1_pass must depend on the STAR_index completion marker")
+    for name in ("STAR_arriba_map", "STAR_mut_map", "STAR_isofox_map"):
+        b = rules.get(name, {}).get("block", "")
+        need("STAR_index/.complete" in b,
+             "%s must depend on STAR_index completion marker" % name)
+    need("$1~/(chr)?[1-2XY]/" not in star_shell,
+         "STAR_1_pass still drops novel junctions outside chr1/2/X/Y")
+    need("$6==0 && $5>0 && $7>0" in star_shell,
+         "STAR_1_pass SJ filter predicate changed")
+    need("STAR_index" in rules and "genomeGenerate" in rules["STAR_index"]["shell"],
+         "STAR_index rule must run genomeGenerate once")
+    for name in ("merge_strelka_manta", "merge_strelka_somatic_manta",
+                 "merge_strelka_manta_wgs", "merge_strelka_somatic_manta_wgs"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("rename_vcf_samples.py" in sh,
+             "%s must use the header-only VCF sample rename helper" % name)
+        need("--rename TUMOR=" in sh and "--rename NORMAL=" in sh,
+             "%s must rename TUMOR/NORMAL explicitly" % name)
+    for name in ("merge_paired_vcf", "merge_unpaired_vcf"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("--param tumor_sample" in sh,
+             "%s must pass explicit tumor_sample to merge_caller_vcfs.py" % name)
+    need("--param normal_sample" in rules.get("merge_paired_vcf", {}).get("shell", ""),
+         "merge_paired_vcf must pass explicit normal_sample")
+    muse_shell = rules.get("muse_call", {}).get("shell", "")
+    need(" -l " not in muse_shell,
+         "muse_call passes -l, which MuSE 2.1.2 does not support")
+    vn_muse = rules.get("vcf_norm_muse", {})
+    need("bcftools view -T {input[2]}" in vn_muse.get("shell", "") and
+         '"wes"' in vn_muse.get("shell", ""),
+         "vcf_norm_muse must restrict WES records with bcftools view -T")
+    main_text = (ROOT / "main.oxoflow").read_text()
+    need("cnv_fixture_fallback = false" in main_text,
+         "cnv_fixture_fallback must default to false")
+    need("ascat_gender" in main_text and "ascat_chroms" in main_text,
+         "ASCAT gender/chroms must be explicit config")
+    for name in ("CNA_ASCAT", "CNA_exomedepth", "sequenza_call"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("fixture_fallback" in sh,
+             "%s must pass explicit fixture_fallback to its R wrapper" % name)
+    need("--param gender {config.ascat_gender}" in rules.get("CNA_ASCAT", {}).get("shell", ""),
+         "CNA_ASCAT must pass validated ascat_gender")
+    setup_shell = rules.get("TRUST4_setup", {}).get("shell", "")
+    pair_block = rules.get("TRUST4_TBCR", {}).get("block", "")
+    pair_shell = rules.get("TRUST4_TBCR", {}).get("shell", "")
+    pin = "54967e39f73f393b0c4cab460d45f7133a15518e"
+    need(pin in setup_shell, "TRUST4_setup must pin commit " + pin)
+    need("git clone" not in pair_shell and "checkout --detach" not in pair_shell,
+         "TRUST4_TBCR must not clone/checkout a shared directory at pair runtime")
+    need("TRUST4.ready" in pair_block,
+         "TRUST4_TBCR must depend on the one-time TRUST4_setup marker")
+    for name, r in rules.items():
+        if name == "TRUST4_setup":
+            continue
+        need("git clone" not in r["shell"],
+             "%s contains git clone; TRUST4 setup must be a dedicated one-time rule" % name)
+    merge_py = (ROOT / "scripts/merge_caller_vcfs.py").read_text()
+    need("len(rec.alleles) < 3" not in merge_py,
+         "merge_caller_vcfs.py still drops multiallelic records")
+    need("CALLER_FILTERS" in merge_py and "CONSENSUS_PASS" in merge_py and
+         "CALLER_QUALS" in merge_py,
+         "merge_caller_vcfs.py must populate provenance INFO")
+    for tool_script in ("scripts/ascat.R", "scripts/sequenza_call.R",
+                        "scripts/exomedepth.R"):
+        text = (ROOT / tool_script).read_text()
+        need("fixture_fallback_allowed" in text,
+             "%s lacks explicit fixture-fallback gating" % tool_script)
+        need("atomic_save" in text or "atomic_write" in text,
+             "%s lacks atomic output publication" % tool_script)
+    return errs
+
+
 def main():
     meta = json.loads((ROOT / "metadata.json").read_text())
     rules = parse_rules()
@@ -285,7 +425,7 @@ def main():
     check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
-    check(len(rules) == 189, "expected 189 rule definitions, parsed %d" % len(rules))
+    check(len(rules) == 195, "expected 195 rule definitions, parsed %d" % len(rules))
     check("rating" not in meta,
           "metadata.json must not declare an effective rating (fleet derives it)")
     scope = meta.get("scope")
@@ -348,11 +488,9 @@ def main():
           "expected at least 36 GATK/Picard Java rules, found %d" % len(java_rules))
 
     # ---- strict shells + masked-pipeline sweep ---------------------------
-    # freec_call_paired (deliberate mini-fixture fallback) and plot_freec
-    # (conditional fallback) are intentionally failure-tolerant and off the
-    # default path; everything else with multiple commands or a real shell
-    # pipeline must use strict mode so failures are not masked.
-    exempt = {"freec_call_paired", "plot_freec"}
+    # All rules, including the opt-in CNV fallback paths, run under strict
+    # mode so real tool failures are never masked by a catch-all.
+    exempt = set()
     for name, r in rules.items():
         shell = r["shell"]
         if not shell or name in exempt:
@@ -400,17 +538,30 @@ def main():
         check("grep -q '^#CHROM'" in shell,
               "%s lacks VCF output validation" % name)
 
-    # ---- TRUST4 pin + offline failure ------------------------------------
-    trust4 = rules["TRUST4_TBCR"]
-    ts = trust4["shell"]
+    # ---- TRUST4 one-time setup + read-only pair consumer -----------------
+    check("TRUST4_setup" in rules, "missing TRUST4_setup rule")
+    setup_shell = rules["TRUST4_setup"]["shell"] if "TRUST4_setup" in rules else ""
+    pair_shell = rules["TRUST4_TBCR"]["shell"]
     pin = "54967e39f73f393b0c4cab460d45f7133a15518e"
-    check(pin in ts, "TRUST4_TBCR shell must pin commit " + pin)
-    check('TRUST4_COMMIT="%s"' % pin in ts, "TRUST4_TBCR PIN variable mismatch")
-    check("checkout --detach" in ts, "TRUST4_TBCR must check out the pinned commit")
-    check("github.com/liulab-dfci/TRUST4.git" in ts, "TRUST4_TBCR clone URL changed")
-    check("offline" in ts.lower() or "unavailable" in ts.lower(),
-          "TRUST4_TBCR lacks an explicit offline/network failure message")
-    check("set -euo pipefail" in ts, "TRUST4_TBCR lacks set -euo pipefail")
+    check(pin in setup_shell, "TRUST4_setup shell must pin commit " + pin)
+    check('TRUST4_COMMIT="%s"' % pin in setup_shell,
+          "TRUST4_setup PIN variable mismatch")
+    check("checkout --detach" in setup_shell,
+          "TRUST4_setup must check out the pinned commit")
+    check("github.com/liulab-dfci/TRUST4.git" in setup_shell,
+          "TRUST4_setup clone URL changed")
+    check("offline" in setup_shell.lower() or "unavailable" in setup_shell.lower(),
+          "TRUST4_setup lacks an explicit offline/network failure message")
+    check("set -euo pipefail" in setup_shell, "TRUST4_setup lacks set -euo pipefail")
+    check("git clone" not in pair_shell and "checkout --detach" not in pair_shell,
+          "TRUST4_TBCR must not clone/checkout a shared directory at pair runtime")
+    check("input.setup" in pair_shell and "TRUST4.ready" in rules["TRUST4_TBCR"]["block"],
+          "TRUST4_TBCR must depend on the one-time TRUST4_setup marker")
+    for name, r in rules.items():
+        if name == "TRUST4_setup":
+            continue
+        check("git clone" not in r["shell"],
+              "%s contains git clone; TRUST4 setup must be a dedicated one-time rule" % name)
 
     # ---- STAR_1_pass real log contract -----------------------------------
     star = rules["STAR_1_pass"]["block"]
@@ -471,6 +622,10 @@ def main():
         if p.is_file():
             check(p.stat().st_size <= max_fixture,
                   "fixture exceeds 1 MB: %s (%d bytes)" % (p.relative_to(ROOT), p.stat().st_size))
+
+    # ---- audit-fix guards (shared staging, fail-closed CNV, merge, RNA) --
+    for e in audit_guard_errors(rules):
+        check(False, e)
 
     if ERRORS:
         for e in ERRORS:

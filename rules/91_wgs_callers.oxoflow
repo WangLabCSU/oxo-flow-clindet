@@ -26,7 +26,7 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
@@ -51,7 +51,7 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz"
 }
 output = [
@@ -74,11 +74,13 @@ name = "merge_strelka_manta_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/results/variants/variants.vcf.gz" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf_germline/paired/{pair_id}/strelkamanta.vcf" ]
-description = "merge Strelka2 germline variants (WGS; same output path as the WES port so the shared germline tail consumes it)"
+description = "merge Strelka2 germline variants (WGS; header-only TUMOR/NORMAL rename; same output path as the WES port so the shared germline tail consumes it)"
 shell = """set -euo pipefail
-bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o {output[0]}
-sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+TMP_VCF={output[0]}.sorted.tmp
+trap 'rm -f "$TMP_VCF"' EXIT
+rm -f {output[0]} "$TMP_VCF"
+bcftools concat -a -Ou {input[0]} | bcftools sort -Ov -o "$TMP_VCF"
+python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --rename TUMOR={pair_id}_T --rename NORMAL={pair_id}_NC
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_manta_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -90,7 +92,7 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz"
 }
 output = [
@@ -117,11 +119,13 @@ input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/results/variants/somatic.indels.vcf.gz"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/strelkasomaticmanta.vcf" ]
-description = "merge Strelka2 somatic snvs+indels (WGS)"
+description = "merge Strelka2 somatic snvs+indels (WGS; header-only TUMOR/NORMAL rename)"
 shell = """set -euo pipefail
-bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o {output[0]}
-sed -i "s;TUMOR;{pair_id}_T;" {output[0]}
-sed -i "s;NORMAL;{pair_id}_NC;" {output[0]}
+TMP_VCF={output[0]}.sorted.tmp
+trap 'rm -f "$TMP_VCF"' EXIT
+rm -f {output[0]} "$TMP_VCF"
+bcftools concat -a -Ou {input[0]} {input[1]} | bcftools sort -Ov -o "$TMP_VCF"
+python3 scripts/rename_vcf_samples.py --input "$TMP_VCF" --output {output[0]} --rename TUMOR={pair_id}_T --rename NORMAL={pair_id}_NC
 [ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { echo "ERROR: merge_strelka_somatic_manta_wgs produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
@@ -131,7 +135,7 @@ conda = "envs/clindet.yaml"
 name = "muse_call_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
 }
@@ -171,7 +175,8 @@ name = "M2_ST_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
-    af_vcf = "{config.mutect2_vcf}"
+    af_vcf = "{config.mutect2_vcf}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table" ]
 resources = { threads = 10 }
@@ -180,7 +185,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_ST_wgs.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -189,7 +194,8 @@ name = "M2_SNC_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    af_vcf = "{config.mutect2_vcf}"
+    af_vcf = "{config.mutect2_vcf}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-NC_pileupsummaries.table" ]
 resources = { threads = 10 }
@@ -198,7 +204,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_SNC_wgs.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -229,7 +235,7 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
@@ -246,7 +252,7 @@ conda = "envs/gatk4.yaml"
 name = "M2_filter_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     vcf = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2_raw.vcf",
     table = "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table",
     seg = "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}_segments.table",
@@ -270,7 +276,7 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/HaplotypeCaller.vcf" ]
 resources = { threads = 10 }
@@ -288,7 +294,7 @@ conda = "envs/gatk4.yaml"
 name = "varscan2_mpileup_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     normal = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     tumor = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam"
 }
@@ -389,7 +395,7 @@ conda = "envs/clindet.yaml"
 [[rules]]
 name = "vardict_wgs_bed_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
-input = [ "{config.reference}.fai" ]
+input = [ "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed" ]
 description = "whole-genome regions bed from the reference .fai (upstream WGS vardict_wgs_bed)"
 shell = """awk 'BEGIN {{FS="\\t"}}; {{print $1 "\\t0\\t" $2}}' {input[0]} > {output[0]}"""
@@ -400,7 +406,7 @@ conda = "envs/clindet.yaml"
 name = "vardict_paired_mode_wgs"
 when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     regions = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed",
     bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     normal = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"

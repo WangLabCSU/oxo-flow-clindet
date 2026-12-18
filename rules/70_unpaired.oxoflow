@@ -62,16 +62,29 @@ name = "map_reads_tumor_unpaired"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
     R1 = "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R1.fastq.gz",
-    R2 = "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R2.fastq.gz"
+    R2 = "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R2.fastq.gz",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    fai = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai",
+    bwt = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.bwt"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/unpaired/{pair_id}-T.sorted.bam" ]
 # threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
 resources = { threads = 24 }
-description = "bwa mem -MR + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired)"
+description = "bwa mem -MR + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail
-[ -f {config.reference}.bwt ] || bwa index {config.reference} # the fixture kit ships the fasta only; build the index on first use
-bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {config.reference} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o {output[0]}
-python3 scripts/patch_bam_contigs.py {output[0]} {output[0]}.hdr {config.reference}.fai && mv {output[0]}.hdr {output[0]} # add reference contigs missing from @SQ (chrX, from the RNA fusion fixture) — Manta rejects mismatched headers"""
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/map_reads_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]}
+for ext in amb ann bwt pac sa; do
+    [ -s {input.ref}.$ext ] || { echo "ERROR: staged bwa index missing {input.ref}.$ext" >&2; exit 1; }
+done
+[ -s {input.fai} ] || { echo "ERROR: staged reference .fai missing {input.fai}" >&2; exit 1; }
+bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
+[ -s "$SCRATCH/sorted.bam" ] || { echo "ERROR: mapping produced no BAM for {pair_id}" >&2; exit 1; }
+python3 scripts/patch_bam_contigs.py "$SCRATCH/sorted.bam" "$SCRATCH/header.bam" {input.fai}
+[ -s "$SCRATCH/header.bam" ] || { echo "ERROR: patch_bam_contigs produced no BAM for {pair_id}" >&2; exit 1; }
+mv -f "$SCRATCH/header.bam" {output[0]}
+[ -s {output[0]} ] || { echo "ERROR: output BAM is empty: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -117,9 +130,9 @@ conda = "envs/clindet.yaml"
 name = "recalibrate_base_qualities_tumor_unpaired"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/dedup/unpaired/{pair_id}-T.sorted.bam",
-    ref = "{config.reference}",
-    known_1 = "{config.known_sites1}",
-    known_2 = "{config.known_sites2}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    known_1 = "{config.output_dir}/{config.genome_version}/results/ref/known_sites/known_sites1.vcf.gz",
+    known_2 = "{config.output_dir}/{config.genome_version}/results/ref/known_sites/known_sites2.vcf.gz"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.grp" ]
 description = "gatk BaseRecalibrator on unpaired tumor (upstream recalibrate_base_qualities)"
@@ -128,8 +141,6 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/recalibrate_base_qualities_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-[ -f {input.known_1}.tbi ] || gatk IndexFeatureFile -I {input.known_1}
-[ -f {input.known_2}.tbi ] || gatk IndexFeatureFile -I {input.known_2}
 gatk BaseRecalibrator --use-original-qualities -R {input.ref} -I {input.bam} -O {output[0]} --known-sites {input.known_1} --known-sites {input.known_2}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
@@ -138,7 +149,7 @@ conda = "envs/gatk4.yaml"
 name = "apply_base_quality_recalibration_tumor_unpaired"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/dedup/unpaired/{pair_id}-T.sorted.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     recal_table = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.grp"
 }
 output = {
@@ -163,7 +174,7 @@ name = "unpaired_mutect2_call"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bed = "{config.target_bed}",
     germ_vcf = "{config.mutect2_germline_vcf}"
 }
@@ -182,7 +193,7 @@ conda = "envs/gatk4.yaml"
 name = "M2_filter_unpaired"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     vcf = "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2_raw.vcf"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2.vcf" ]
@@ -202,7 +213,7 @@ name = "unpaired_call_variants_HaplotypeCaller"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bed = "{config.target_bed}"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/HaplotypeCaller.vcf" ]
@@ -222,23 +233,20 @@ name = "unpaired_call_config_strelka"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
-    ref = "{config.reference}",
-    bed = "{config.target_bed}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/{pair_id}-Manta.log"
 ]
-description = "configManta.py tumor-only + runWorkflow (upstream unpaired_call_config_strelka; same bgzip/tabix + -m local hardening as the paired port)"
+description = "configManta.py tumor-only + runWorkflow (upstream unpaired_call_config_strelka; read-only shared target_bed_index + -m local hardening)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix -p bed {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta
-configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta --exome --callRegions {input.bed}.gz --referenceFasta {input.ref}
+configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref}
 {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -249,25 +257,22 @@ name = "unpaired_call_strelka_manta"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     indelcd = "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta/results/variants/candidateSmallIndels.vcf.gz",
-    bed = "{config.target_bed}"
+    regions_gz = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz",
+    regions_tbi = "{config.output_dir}/{config.genome_version}/results/ref/target_bed/target.bed.gz.tbi"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka/results/variants/variants.vcf.gz",
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/{pair_id}-Strelka.log"
 ]
 resources = { threads = 8 }
-description = "configureStrelkaGermlineWorkflow on tumor-only (upstream unpaired_call_strelka_manta)"
+description = "configureStrelkaGermlineWorkflow on tumor-only (upstream unpaired_call_strelka_manta; read-only shared target_bed_index)"
 shell = """set -euo pipefail
-if [ ! -f {input.bed}.gz ] || [ ! -f {input.bed}.gz.tbi ] || [ {input.bed}.gz -nt {input.bed}.gz.tbi ]; then
-    rm -f {input.bed}.gz {input.bed}.gz.tbi
-    bgzip -kc {input.bed} > {input.bed}.gz
-    tabix -p bed {input.bed}.gz
-fi
+[ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka
-configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka --callRegions {input.bed}.gz
+configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka --callRegions {input.regions_gz}
 {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
 touch {output[1]}"""
 [rules.environment]
@@ -288,7 +293,7 @@ conda = "envs/clindet.yaml"
 name = "varscan2_mpileup_unpaired"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     tumor = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
     regions = "{config.target_bed}"
 }
@@ -352,7 +357,7 @@ conda = "envs/clindet.yaml"
 name = "unpaired_vardict_single_mode"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     regions = "{config.target_bed}",
     bam = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam"
 }
@@ -380,7 +385,7 @@ conda = "envs/clindet.yaml"
 name = "lofreq_somatic_unpaired"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     regions = "{config.target_bed}",
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam"
 }
@@ -396,7 +401,7 @@ conda = "envs/lofreq.yaml"
 name = "unpair_lofreq_filter"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     vcf = "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Lofreq/{pair_id}.lofreq.vcf"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/lofreq.vcf" ]
@@ -410,7 +415,7 @@ conda = "envs/clindet.yaml"
 name = "unpaired_freebayes"
 when = "config.run_type == 'wes' && wildcard.control == ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bam = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam",
     bai = "{config.output_dir}/{config.genome_version}/results/recal/unpaired/{pair_id}-T.bam.bai",
     regions = "{config.target_bed}"
@@ -431,7 +436,7 @@ expand_inputs = [
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/merge/{pair_id}.vcf" ]
 description = "merge per-caller VCFs (upstream merge_unpaired_vcf + merge_caller_vcfs.py)"
-shell = """python3 scripts/smk.py --script scripts/merge_caller_vcfs.py --input vcfs {input} --param dir {config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id} --output merged_vcf {output[0]}"""
+shell = """python3 scripts/smk.py --script scripts/merge_caller_vcfs.py --input vcfs {input} --param tumor_sample {pair_id}_T --param dir {config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id} --output merged_vcf {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -443,12 +448,12 @@ conda = "envs/clindet.yaml"
 name = "vcf2maf_unpaired_Mutect2"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/Mutect2.vcf.maf" ]
 description = "vcf2maf on unpaired Mutect2 (upstream get_vcf_name unpaired branch: -T / _NORMAL)"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -456,12 +461,12 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_HaplotypeCaller"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/HaplotypeCaller.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/HaplotypeCaller.vcf.maf" ]
 description = "vcf2maf on unpaired HaplotypeCaller"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -469,12 +474,12 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_strelka"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/strelka.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/strelka.vcf.maf" ]
 description = "vcf2maf on unpaired strelka"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -482,12 +487,12 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_varscan2"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/varscan2.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/varscan2.vcf.maf" ]
 description = "vcf2maf on unpaired varscan2"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -495,12 +500,12 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_vardict"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/vardict.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/vardict.vcf.maf" ]
 description = "vcf2maf on unpaired vardict"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -508,12 +513,12 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_lofreq"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/lofreq.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/lofreq.vcf.maf" ]
 description = "vcf2maf on unpaired lofreq"
 when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)"
-shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+shell = """vcf2maf.pl --input-vcf {input[0]} --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 
@@ -521,7 +526,7 @@ conda = "envs/clindet_vep.yaml"
 name = "vcf2maf_unpaired_freebayes"
 input = [
     "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/freebayes.vcf",
-    "{config.reference}"
+    "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/maf/unpaired/{pair_id}/freebayes.vcf.maf" ]
 description = "vcf2maf on unpaired freebayes (FreeBayes VCF sorted first; upstream 360c81d6 loop_vcf2maf_unpaired freebayes branch)"
@@ -529,7 +534,7 @@ when = "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_
 shell = """set -euo pipefail
 VCF_INPUT="{input[0]}"
 bcftools sort -Ov -o "$VCF_INPUT.sorted.vcf" "$VCF_INPUT"
-vcf2maf.pl --input-vcf "$VCF_INPUT.sorted.vcf" --output-maf {output[0]} --ref-fasta {config.reference} --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
+vcf2maf.pl --input-vcf "$VCF_INPUT.sorted.vcf" --output-maf {output[0]} --ref-fasta {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --tumor-id {pair_id}_T --normal-id {pair_id}_NORMAL --vep-path $(realpath $(dirname $(which vep))) --vep-data {config.vep_data} --vep-fork 40 --vep-overwrite --species {config.vep_species} --ncbi-build {config.ncbi_build} --cache-version {config.vep_cache_version}"""
 [rules.environment]
 conda = "envs/clindet_vep.yaml"
 

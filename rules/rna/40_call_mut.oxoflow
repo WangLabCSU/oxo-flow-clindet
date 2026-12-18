@@ -53,7 +53,7 @@ name = "SplitNCigarReads"
 when = "config.run_type == 'rna'"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.rmdep.bam",
-    ref = "{config.reference}"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/dedup/{pair_id}.split.bam" ]
 resources = { threads = 10 }

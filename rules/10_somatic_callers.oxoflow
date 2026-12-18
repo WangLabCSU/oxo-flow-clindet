@@ -12,7 +12,7 @@ when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bed = "{config.target_bed}"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/HaplotypeCaller.vcf" ]
@@ -31,7 +31,7 @@ conda = "envs/gatk4.yaml"
 name = "vardict_paired_mode"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
-    reference = "{config.reference}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     regions = "{config.target_bed}",
     bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     normal = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
@@ -60,7 +60,7 @@ conda = "envs/clindet.yaml"
 name = "varscan2_mpileup"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     normal = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     tumor = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     regions = "{config.target_bed}"
@@ -81,7 +81,7 @@ conda = "envs/clindet.yaml"
 name = "varscan2_call"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     normal = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.mp",
     tumor = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.mp",
     regions = "{config.target_bed}"
@@ -162,14 +162,13 @@ conda = "envs/clindet.yaml"
 name = "muse_call"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
-    reference = "{config.reference}",
-    regions = "{config.target_bed}",
+    reference = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/{pair_id}.MuSE.txt" ]
 resources = { threads = 10 }
-description = "MuSE call (upstream muse_call)"
+description = "MuSE call (upstream muse_call; MuSE 2.1.2 has no region option, so WES target filtering is enforced at vcf_norm_muse with bcftools -T)"
 shell = """set -euo pipefail
 if ! command -v MuSE >/dev/null 2>&1; then
     echo "ERROR: MuSE not found on PATH (expected from envs/muse.yaml)" >&2
@@ -207,7 +206,8 @@ name = "M2_ST"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
-    vcf = "{config.mutect2_vcf}"
+    vcf = "{config.mutect2_vcf}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table" ]
 resources = { threads = 10 }
@@ -216,7 +216,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_ST.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk GetPileupSummaries -R {config.reference} -I {input.Tum} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.Tum} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -225,7 +225,8 @@ name = "M2_SNC"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    vcf = "{config.mutect2_vcf}"
+    vcf = "{config.mutect2_vcf}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-NC_pileupsummaries.table" ]
 resources = { threads = 10 }
@@ -234,7 +235,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_SNC.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk GetPileupSummaries -R {config.reference} -I {input.NC} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.NC} -V {input.vcf} -L {config.target_bed} -O {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -264,7 +265,8 @@ name = "mutect2"
 when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
-    NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
+    NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 10 }
@@ -273,7 +275,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {config.reference} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
+if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 
@@ -283,7 +285,7 @@ when = "config.run_type == 'wes' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
-    ref = "{config.reference}",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
     bed = "{config.target_bed}",
     vcf = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf",
     ctam = "{config.output_dir}/{config.genome_version}/results/recal/contam/{pair_id}/{pair_id}_calculatecontamination.table",

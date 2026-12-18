@@ -34,7 +34,8 @@ input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     Tcnv = "{config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_Tcnv.bed",
-    NCcnv = "{config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_NCcnv.bed"
+    NCcnv = "{config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_NCcnv.bed",
+    ref_fai = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman/{pair_id}_T_vs_{pair_id}_NC.muts.ids.vcf.gz",
@@ -48,7 +49,7 @@ if [ -n "${CONDA_PREFIX:-}" ]; then
     export PERL5LIB="${CONDA_PREFIX}/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 fi
 printf 'chrZzz\\t1\\t100\\n' > {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed
-caveman.pl -outdir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman -reference {config.reference}.fai -tc {input.Tcnv} -nc {input.NCcnv} -td 2 -nd 2 -tumour-bam {input.Tum} -normal-bam {input.NC} -ignore-file {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed -s {config.genome_version} -sa {config.genome_version} -seqType WGS -t {threads} -no-flagging
+caveman.pl -outdir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman -reference {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai -tc {input.Tcnv} -nc {input.NCcnv} -td 2 -nd 2 -tumour-bam {input.Tum} -normal-bam {input.NC} -ignore-file {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed -s {config.genome_version} -sa {config.genome_version} -seqType WGS -t {threads} -no-flagging
 touch {output[2]}"""
 [rules.environment]
 conda = "envs/caveman.yaml"
@@ -60,7 +61,8 @@ input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     log = "{config.output_dir}/{config.genome_version}/logs/paired/caveman/caveman_{pair_id}.log",
-    vcf = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman/{pair_id}_T_vs_{pair_id}_NC.muts.ids.vcf.gz"
+    vcf = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman/{pair_id}_T_vs_{pair_id}_NC.muts.ids.vcf.gz",
+    ref_fai = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman.vcf" ]
 resources = { threads = 20 }
@@ -70,7 +72,7 @@ if [ -n "${CONDA_PREFIX:-}" ]; then
     export PERL5LIB="${CONDA_PREFIX}/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 fi
 mkdir -p {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_beds {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_annos
-cgpFlagCaVEMan.pl -i {input.vcf} -o {output[0]} -m {input.Tum} -n {input.NC} -s {config.genome_version} -t genomic -ref {config.reference}.fai -c {config.flag_config_dir}/{config.genome_version}/flag.vcf.config.ini -v {config.flag_config_dir}/flag.to.vcf.convert.ini -u "" -g "" -b {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_beds -ab {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_annos -umv ."""
+cgpFlagCaVEMan.pl -i {input.vcf} -o {output[0]} -m {input.Tum} -n {input.NC} -s {config.genome_version} -t genomic -ref {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai -c {config.flag_config_dir}/{config.genome_version}/flag.vcf.config.ini -v {config.flag_config_dir}/flag.to.vcf.convert.ini -u "" -g "" -b {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_beds -ab {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/flag_annos -umv ."""
 [rules.environment]
 conda = "envs/caveman.yaml"
 

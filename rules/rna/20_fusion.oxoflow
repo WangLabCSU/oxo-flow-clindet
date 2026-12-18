@@ -17,14 +17,14 @@
 #     ($CONDA_PREFIX/var/lib/arriba/<file>_v2.4.0.*) while the blacklist is a
 #     local file. Point the config keys at that directory for real hg38 runs
 #     (the mini fixture uses local copies matching the 922 bp reference).
-#   - TRUST4 git-clones https://github.com/liulab-dfci/TRUST4.git into
-#     config.trust4_dir at RULE RUNTIME when config.trust4_f is missing
-#     (network side effect, not a setup step). Upstream clones unpinned
-#     HEAD; the port pins tag v1.1.5 commit
-#     54967e39f73f393b0c4cab460d45f7133a15518e (matches envs/rsem.yaml
-#     trust4>=1.1.5), checks the pinned commit out, and fails with a clear
-#     offline error instead of cloning a moving branch. Pre-stage
-#     trust4_f/trust4_ref or the pinned checkout for air-gapped hosts.
+#   - TRUST4 setup is a ONE-TIME rule (TRUST4_setup) producing a ready stamp
+#     under output_dir; per-pair TRUST4_TBCR rules only read the staged
+#     reference and depend on that stamp (upstream git-cloned/checked out one
+#     shared directory from every pair instance at runtime — concurrent pairs
+#     raced and introduced a hidden network dependency). The pinned tag
+#     v1.1.5 commit 54967e39f73f393b0c4cab460d45f7133a15518e is checked out
+#     in the setup rule only when the references are absent; pre-stage
+#     trust4_f/trust4_ref offline to avoid any network access.
 #   - Stage gating upstream: 'arriba' / 'TRUST4' in run_params.stages
 #     (default stages = [arriba, call_mut]) — target-level concern.
 # ============================================================================
@@ -38,12 +38,13 @@ name = "arriba_fusion"
 when = "config.run_type == 'rna'"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}.sorted.bam",
-    stamp = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_star.log"
+    stamp = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_star.log",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/fusion/{pair_id}_arriba_fusion.tsv" ]
 resources = { threads = 1 }
 description = "arriba fusion calling (upstream arriba_fusion; -k and -t both carry the known_fusions file upstream)"
-shell = """arriba -x {input.bam} -o {output[0]} -a {config.reference} -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}"""
+shell = """arriba -x {input.bam} -o {output[0]} -a {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -g {config.rna_gtf} -b {config.arriba_blacklist} -k {config.arriba_known_fusions} -t {config.arriba_known_fusions} -p {config.arriba_protein_domains}"""
 [rules.environment]
 conda = "envs/arriba.yaml"
 
@@ -64,41 +65,78 @@ conda = "envs/arriba.yaml"
 
 # -------------------------------------------------------------- TRUST4 ------
 [[rules]]
+name = "TRUST4_setup"
+when = "config.run_type == 'rna'"
+output = [ "{config.output_dir}/{config.genome_version}/results/ref/TRUST4.ready" ]
+description = "one-time TRUST4 checkout/reference validation (pinned v1.1.5 commit 54967e39; pre-stage refs offline; no per-pair network or shared-dir race)"
+shell = """set -euo pipefail
+TRUST4_REPO="https://github.com/liulab-dfci/TRUST4.git"
+TRUST4_COMMIT="54967e39f73f393b0c4cab460d45f7133a15518e" # tag v1.1.5
+TRUST4_DIR="{config.trust4_dir}"
+TRUST4_F="{config.trust4_f}"
+TRUST4_REF="{config.trust4_ref}"
+STAMP="{output[0]}"
+rm -f "$STAMP"
+mkdir -p "$(dirname "$TRUST4_DIR")" "$(dirname "$STAMP")"
+if [ ! -f "$TRUST4_F" ] || [ ! -f "$TRUST4_REF" ]; then
+    echo "[TRUST4] Reference file(s) missing ($TRUST4_F, $TRUST4_REF); preparing pinned checkout" >&2
+    if [ -d "$TRUST4_DIR/.git" ]; then
+        if ! git -C "$TRUST4_DIR" cat-file -e "$TRUST4_COMMIT" 2>/dev/null; then
+            echo "[ERROR] pinned TRUST4 commit $TRUST4_COMMIT not present in $TRUST4_DIR; stage $TRUST4_F/$TRUST4_REF or the checkout offline" >&2
+            exit 1
+        fi
+        git -C "$TRUST4_DIR" checkout --detach "$TRUST4_COMMIT" >/dev/null
+    elif [ -e "$TRUST4_DIR" ] && [ -n "$(ls -A "$TRUST4_DIR" 2>/dev/null)" ]; then
+        echo "[ERROR] $TRUST4_DIR exists but is not a git checkout and references are missing; pre-stage $TRUST4_F and $TRUST4_REF offline" >&2
+        exit 1
+    else
+        SCRATCH=$(mktemp -d "$(dirname "$TRUST4_DIR")/.TRUST4_setup.XXXXXX") || exit 1
+        trap 'rm -rf "$SCRATCH"' EXIT
+        if ! GIT_TERMINAL_PROMPT=0 git clone --no-checkout "$TRUST4_REPO" "$SCRATCH/repo"; then
+            echo "[ERROR] TRUST4 clone failed (network/GitHub unavailable); pre-stage $TRUST4_F and $TRUST4_REF offline or a pinned checkout at $TRUST4_COMMIT in $TRUST4_DIR" >&2
+            exit 1
+        fi
+        if ! git -C "$SCRATCH/repo" cat-file -e "$TRUST4_COMMIT" 2>/dev/null; then
+            echo "[ERROR] pinned TRUST4 commit $TRUST4_COMMIT not present after clone; stage references offline" >&2
+            exit 1
+        fi
+        git -C "$SCRATCH/repo" checkout --detach "$TRUST4_COMMIT" >/dev/null
+        rmdir "$TRUST4_DIR" 2>/dev/null || true
+        mv "$SCRATCH/repo" "$TRUST4_DIR"
+    fi
+fi
+if [ ! -f "$TRUST4_F" ] || [ ! -f "$TRUST4_REF" ]; then
+    echo "[ERROR] TRUST4 reference files not found after setup: $TRUST4_F $TRUST4_REF" >&2
+    exit 1
+fi
+if [ -d "$TRUST4_DIR/.git" ]; then
+    HEAD_COMMIT=$(git -C "$TRUST4_DIR" rev-parse HEAD 2>/dev/null || true)
+    [ "$HEAD_COMMIT" = "$TRUST4_COMMIT" ] || { echo "[ERROR] TRUST4 checkout is at '$HEAD_COMMIT', expected pinned $TRUST4_COMMIT" >&2; exit 1; }
+fi
+printf 'status=ready\ncommit=%s\n' "$TRUST4_COMMIT" > "$STAMP"
+[ -s "$STAMP" ] || { echo "[ERROR] TRUST4_setup did not write marker: $STAMP" >&2; exit 1; }"""
+[rules.environment]
+conda = "envs/rsem.yaml"
+
+[[rules]]
 name = "TRUST4_TBCR"
 when = "config.run_type == 'rna'"
 input = {
     bam = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}.sorted.bam",
-    stamp = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_star.log"
+    stamp = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/{pair_id}_star.log",
+    setup = "{config.output_dir}/{config.genome_version}/results/ref/TRUST4.ready"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/IG/TRUST4/{pair_id}_report.tsv" ]
 resources = { threads = 10 }
-description = "TRUST4 T/B-cell receptor assembly (upstream TRUST4_TBCR; git-clones TRUST4 pinned to v1.1.5 commit 54967e39 when the reference is missing; fails clearly offline)"
+description = "TRUST4 T/B-cell receptor assembly (upstream TRUST4_TBCR; read-only consumer of one-time TRUST4_setup, no per-pair git clone)"
 shell = """set -euo pipefail
-TRUST4_REPO="https://github.com/liulab-dfci/TRUST4.git"
-TRUST4_COMMIT="54967e39f73f393b0c4cab460d45f7133a15518e" # tag v1.1.5
-if [ ! -f "{config.trust4_f}" ]; then
-    echo "[TRUST4] Reference file not found: {config.trust4_f}" >&2
-    if [ ! -d "{config.trust4_dir}/.git" ]; then
-        echo "[TRUST4] Cloning pinned TRUST4 (v1.1.5, $TRUST4_COMMIT) into {config.trust4_dir}" >&2
-        mkdir -p "$(dirname "{config.trust4_dir}")"
-        if ! git clone --no-checkout "$TRUST4_REPO" "{config.trust4_dir}"; then
-            echo "[ERROR] TRUST4 clone failed (network/GitHub unavailable); pre-stage {config.trust4_f} or a TRUST4 checkout at $TRUST4_COMMIT in {config.trust4_dir}" >&2
-            exit 1
-        fi
-    else
-        echo "[TRUST4] TRUST4 repository already exists at {config.trust4_dir}; checking pinned commit" >&2
-    fi
-    if ! git -C "{config.trust4_dir}" cat-file -e "$TRUST4_COMMIT" 2>/dev/null; then
-        echo "[ERROR] pinned TRUST4 commit $TRUST4_COMMIT not present in {config.trust4_dir}; fetch it or pre-stage {config.trust4_f} offline" >&2
-        exit 1
-    fi
-    git -C "{config.trust4_dir}" checkout --detach "$TRUST4_COMMIT" >/dev/null
-    if [ ! -f "{config.trust4_f}" ]; then
-        echo "[ERROR] TRUST4 reference file still not found after checkout at $TRUST4_COMMIT: {config.trust4_f}" >&2
-        exit 1
-    fi
-fi
+[ -s {input.setup} ] || { echo "ERROR: TRUST4_setup marker missing: {input.setup}" >&2; exit 1; }
+[ -f "{config.trust4_f}" ] || { echo "ERROR: TRUST4 reference missing: {config.trust4_f}" >&2; exit 1; }
+[ -f "{config.trust4_ref}" ] || { echo "ERROR: TRUST4 IMGT reference missing: {config.trust4_ref}" >&2; exit 1; }
+OUT_PREFIX={config.output_dir}/{config.genome_version}/results/IG/TRUST4/{pair_id}
+rm -f {output[0]} "$OUT_PREFIX"_report.tsv "$OUT_PREFIX"_airr.tsv "$OUT_PREFIX"_cdr3.tsv
 mkdir -p "$(dirname {output[0]})"
-run-trust4 -b {input.bam} -f {config.trust4_f} -o {config.output_dir}/{config.genome_version}/results/IG/TRUST4/{pair_id} --ref {config.trust4_ref} -t {threads}"""
+run-trust4 -b {input.bam} -f "{config.trust4_f}" -o "$OUT_PREFIX" --ref "{config.trust4_ref}" -t {threads}
+[ -s {output[0]} ] || { echo "ERROR: run-trust4 did not produce its report: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/rsem.yaml"
