@@ -1,10 +1,10 @@
 # Arriba 2.4.0 — conda port of docker://uhrigs/arriba:2.4.0. The bioconda
-# package installs arriba, draw_fusions.R and the Arriba database files under
-# $CONDA_PREFIX/var/lib/arriba (the conda equivalent of the container's
-# /arriba_v2.4.0/database directory; both on PATH).
+# package (build hdbdd923_4) installs arriba, draw_fusions.R and the Arriba
+# database files under $CONDA_PREFIX/var/lib/arriba (the conda equivalent of
+# the container's /arriba_v2.4.0/database directory; both on PATH).
 name: arriba
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - arriba=2.4.0
+  - arriba=2.4.0=hdbdd923_4

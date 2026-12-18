@@ -15,6 +15,14 @@
 # Log::Message/Log::Message::Simple dependencies) and the CaVEMan build inputs
 # linasm 1.13 + htslib 1.3.2. CM_call / CM_flag prepend
 # $CONDA_PREFIX/lib/perl5 to PERL5LIB so the source-installed modules load.
+#
+# Build toolchain is pinned (gcc 12.4.0, make 4.3, binutils 2.43,
+# coreutils 9.12, sed 4.10, tar 1.35, gzip 1.14, curl 8.8.0 — the last
+# curl/libcurl build on the zlib 1.2.x ABI vcftools 0.1.16 requires). The
+# post-deploy script uses -include libgen.h for split.c under GCC 12+ and
+# puts -Isrc ahead of linasm's installed headers. linasm 1.13 ships a 32-bit
+# x86 build/fasm: the host must be x86_64 with 32-bit ELF support (true on
+# the bench login node; /lib/ld-linux.so.2).
 name: caveman
 channels:
   - conda-forge
@@ -59,10 +67,15 @@ dependencies:
   - vcftools=0.1.16
   - htslib=1.17
   - samtools=1.17
-  # build inputs for envs/caveman.post-deploy.sh
-  - make
-  - gcc
+  # build inputs for envs/caveman.post-deploy.sh (pinned toolchain)
+  - make=4.3
+  - gcc=12.4.0
+  - binutils=2.43
+  - coreutils=9.12
+  - sed=4.10
+  - tar=1.35
+  - gzip=1.14
   - zlib=1.2.13
-  - bzip2
-  - xz
-  - curl
+  - bzip2=1.0.8
+  - xz=5.2.6
+  - curl=8.8.0

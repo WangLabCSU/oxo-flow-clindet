@@ -185,6 +185,39 @@ def check_config_dir_cleanup_mock(rules):
             shutil.rmtree(str(tmp), ignore_errors=True)
 
 
+# Rules intentionally without an environment block: output aggregators,
+# CM_cnv (touch only) and the two site-provided sansa wrapper rules.
+NO_ENV_ALLOWED = {
+    "all", "all_vcf", "all_cnv", "all_sv", "all_unpaired", "all_unpaired_maf",
+    "CM_cnv", "SV_sansa_anno_svaba", "SV_sansa_annodelly",
+}
+
+
+def check_spec_ref(rel, lineno, key, spec):
+    """Every environment spec reference must stay inside the repo and exist
+    (venv is a runtime-created directory, so only reject escape / file-like
+    missing paths for it)."""
+    p = ROOT / spec
+    try:
+        resolved = p.resolve()
+        root_res = ROOT.resolve()
+    except OSError:
+        resolved = p
+        root_res = ROOT.resolve()
+    inside = str(resolved).startswith(str(root_res) + os.sep)
+    if key == "venv":
+        if p.exists():
+            ok = inside and p.is_dir()
+        elif spec.endswith("/") or "." not in Path(spec).name:
+            ok = inside
+        else:
+            ok = False
+    else:
+        ok = inside and p.is_file()
+    check(ok, "%s:%d %s spec %r is missing or outside the repository" % (
+        rel, lineno, key, spec))
+
+
 def check_no_container_directives():
     """Every rule must use a repo-local conda/pixi env: no docker/singularity
     directive may remain in any *.oxoflow file (table form, inline table, or
@@ -193,12 +226,20 @@ def check_no_container_directives():
         r'(?i)(?:^\s*|[{,]\s*|\benvironment\.)["\']?'
         r'(docker|singularity)["\']?\s*='
     )
-    env_ref_re = re.compile(
-        r'(?m)^\s*(conda|pixi|mamba|venv)\s*=\s*"([^"]+)"'
+    line_env_re = re.compile(
+        r'^\s*(conda|mamba|pixi|venv|venv_requirements)\s*=\s*([\'"])(.*?)\2'
     )
+    dotted_env_re = re.compile(
+        r'^\s*environment\.(conda|mamba|pixi|venv|venv_requirements)\s*=\s*([\'"])(.*?)\2'
+    )
+    inline_env_re = re.compile(
+        r'(?:^|,)\s*(conda|mamba|pixi|venv|venv_requirements)\s*=\s*([\'"])(.*?)\2'
+    )
+    inline_table_re = re.compile(r'(?s)\benvironment\s*=\s*\{([^}]*)\}')
     for path in sorted(ROOT.rglob("*.oxoflow")):
         rel = str(path.relative_to(ROOT))
-        for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+        text = path.read_text()
+        for lineno, raw in enumerate(text.splitlines(), 1):
             stripped = raw.strip()
             if not stripped or stripped.startswith("#"):
                 continue
@@ -207,14 +248,33 @@ def check_no_container_directives():
                 check(False, "%s:%d declares a %s environment directive; "
                              "convert it to a repo-local conda/pixi spec" % (
                                  rel, lineno, m.group(1).lower()))
-        for m in env_ref_re.finditer(path.read_text()):
-            kind, spec = m.group(1), m.group(2)
-            if kind in ("conda", "pixi"):
-                target = ROOT / spec
-                check(target.is_file() and str(target.resolve()).startswith(
-                          str(ROOT.resolve()) + os.sep),
-                      "%s: %s env spec %r is missing or outside the repository" % (
-                          rel, kind, spec))
+            for rx in (line_env_re, dotted_env_re):
+                em = rx.match(raw)
+                if em:
+                    check_spec_ref(rel, lineno, em.group(1), em.group(3))
+        for tm in inline_table_re.finditer(text):
+            lineno = text.count("\n", 0, tm.start()) + 1
+            for em in inline_env_re.finditer(tm.group(1)):
+                check_spec_ref(rel, lineno, em.group(1), em.group(3))
+        # Non-aggregator/computational rules must declare an env backend.
+        blocks = re.split(r'(?m)^\[\[rules\]\]\s*\n', text)[1:]
+        for block in blocks:
+            nm = re.search(r'(?m)^name\s*=\s*"([^"]+)"', block)
+            if not nm:
+                continue
+            name = nm.group(1)
+            if name in NO_ENV_ALLOWED:
+                continue
+            has_env = bool(
+                re.search(r'(?m)^\[rules\.environment\]\s*$', block)
+                or re.search(r'(?m)^\s*environment\s*=\s*\{', block)
+                or re.search(r'(?m)^\s*environment\.(conda|mamba|pixi|venv)\s*=', block)
+            )
+            has_backend = bool(
+                re.search(r'\b(conda|mamba|pixi|venv)\s*=\s*["\']', block)
+            )
+            check(has_env and has_backend,
+                  "%s: rule %s has no conda/pixi environment" % (rel, name))
 
 
 def main():

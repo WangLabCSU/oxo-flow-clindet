@@ -275,7 +275,7 @@
     "caveman 1.15.3 (envs/caveman.yaml + envs/caveman.post-deploy.sh pinned source build)",
     "delly 1.7.2 (envs/delly.yaml)",
     "svaba 1.2.0 (envs/svaba.yaml)",
-    "arriba 2.4.0 (envs/arriba.yaml)",
+    "arriba 2.4.0=hdbdd923_4 (envs/arriba.yaml)",
     "vcf2maf 1.6.22",
     "ensembl-vep 114.2",
     "libboost 1.85.0",
@@ -284,7 +284,7 @@
   ],
   "installation": {
     "engine": "oxo-flow >= 0.16.0",
-    "toolchain": "conda envs (envs/*.yaml) for every rule (default WES, opt-in BQSR, WGS, RNA, CaVEMan): gatk4, vardict, muse, lofreq, freebayes, varscan, strelka2, manta, clindet_vep, delly, svaba, arriba; CaVEMan wrapper/post-processing/core binaries have no bioconda/conda-forge packages and are built from pinned upstream sources by envs/caveman.post-deploy.sh; VEP cache installed via the clindet_vep env post-deploy",
+    "toolchain": "conda envs (envs/*.yaml) for every tool/computational rule (default WES, opt-in BQSR, WGS, RNA, CaVEMan; the six all* aggregators, CM_cnv touch-only and two site-provided sansa rules declare no env): gatk4, vardict, muse, lofreq, freebayes, varscan, strelka2, manta, clindet_vep, delly, svaba, arriba; CaVEMan wrapper/post-processing/core binaries have no bioconda/conda-forge packages and are built from pinned upstream sources by envs/caveman.post-deploy.sh; VEP cache installed via the clindet_vep env post-deploy",
     "requirements": [
       "Reference data: genome FASTA + .fai + .dict, target BED, dbSNP / Mills indels / gnomAD VCFs (paths in [config])",
       "BWA index of the reference FASTA and tabix indexes for the annotation VCFs",

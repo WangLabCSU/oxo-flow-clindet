@@ -82,7 +82,7 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
   4.6.2.0 (`envs/gatk4.yaml`), VarDict 1.8.3 (`envs/vardict.yaml`), MuSE
   2.1.2 (`envs/muse.yaml`), LoFreq 2.1.5 (`envs/lofreq.yaml`), FreeBayes
   1.3.9 (`envs/freebayes.yaml`), delly 1.7.2 (`envs/delly.yaml`), svaba
-  1.2.0 (`envs/svaba.yaml`) and arriba 2.4.0 (`envs/arriba.yaml`).
+  1.2.0 (`envs/svaba.yaml`) and arriba 2.4.0 (build hdbdd923_4, `envs/arriba.yaml`).
   CaVEMan 1.15.3 has no bioconda/conda-forge package: `envs/caveman.yaml`
   installs its era-consistent dependencies and
   `envs/caveman.post-deploy.sh` builds the pinned upstream
@@ -90,7 +90,7 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
   (one-time step; see "Skipping CaVEMan" below). On hosts that have not
   run that step (e.g. the live-test bench), pass `--arg skip_caveman=true`
   to drop the CaVEMan branch; the default `skip_caveman = false` keeps the
-  upstream CaVEMan path on.
+  upstream CaVEMan path on once `envs/caveman.post-deploy.sh` succeeds.
 
 ## Usage
 
@@ -138,16 +138,31 @@ predicates, `wildcard.<key>`, landed in v0.16.0 — Traitome/oxo-flow PR #187).
 cgpCaVEManWrapper 1.15.3, cgpCaVEManPostProcessing 1.8.9 and the CaVEMan
 1.14.1 core have no bioconda/conda-forge packages (and the image's base
 PCAP-core 4.4.0 is newer than bioconda perl-pcap 3.5.2), so the spec
-installs the conda runtime/build dependencies and
+installs the pinned conda runtime/build toolchain and
 `envs/caveman.post-deploy.sh` builds the pinned upstream commit archives
 plus the CPAN modules conda lacks (`Attribute::Abstract`, `Config::IniFiles`,
-`Term::UI` and its `Log::Message` dependencies) into the env. Run it once
-after creating the env, e.g.:
+`Term::UI` and its `Log::Message` dependencies) into the env. The env spec
+name is `caveman`; the engine/bench env name is `caveman-<hash8>` where
+`<hash8> = sha256sum envs/caveman.yaml | cut -c1-8` (`CONDA_ENVS` is
+configurable, default `~/.conda/envs`). Run the post-deploy once inside it:
 
 ```bash
-conda env create -n <env-name>-<hash8> -f envs/caveman.yaml
-envs/caveman.post-deploy.sh ~/.conda/envs/<env-name>-<hash8>
+ENV="caveman-$(sha256sum envs/caveman.yaml | cut -c1-8)"
+conda env create -n "$ENV" -f envs/caveman.yaml
+conda run -n "$ENV" envs/caveman.post-deploy.sh
+# custom CONDA_ENVS: envs/caveman.post-deploy.sh "${CONDA_ENVS:-$HOME/.conda/envs}/$ENV"
+# air-gapped/slow egress: CAVEMAN_SRC_CACHE=/path/to/prestaged-11-archives \
+#   conda run -n "$ENV" envs/caveman.post-deploy.sh
 ```
+
+Toolchain pins are `gcc=12.4.0`, `make=4.3`, `binutils=2.43`,
+`coreutils=9.12`, `sed=4.10`, `tar=1.35`, `gzip=1.14`, `zlib=1.2.13`,
+`bzip2=1.0.8`, `xz=5.2.6` and `curl=8.8.0` (the last curl/libcurl build on
+the zlib 1.2.x ABI `vcftools` 0.1.16 requires); the script adds
+`-include libgen.h` for `split.c` under GCC 12+ and puts CaVEMan's `-Isrc`
+ahead of linasm's installed headers. linasm 1.13 ships a 32-bit x86
+`build/fasm`, so the host must be x86_64 with 32-bit ELF support
+(`/lib/ld-linux.so.2`; present on the bench login node).
 
 oxo-flow's conda backend has no post-deploy hook, so hosts that have not
 run that step (including the live-test bench today) can keep
@@ -157,7 +172,9 @@ their downstream consumers (`vcf_norm_germline_caveman`,
 `vcf2maf_germ_caveman`) are then skipped, and
 `merge_paired_germ_maf_no_caveman` produces the same germline merge output
 from Strelka2+Manta only. The default `skip_caveman = false` leaves the
-upstream CaVEMan path, rules and outputs unchanged.
+upstream CaVEMan path, rules and outputs unchanged **once
+`envs/caveman.post-deploy.sh` has succeeded in that env**; otherwise keep
+`skip_caveman = true`.
 
 ### Limitation: tumor FASTQ paths are shared across pairs
 
