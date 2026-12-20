@@ -72,7 +72,11 @@ def render_rule(rules, name, config=None, pair_id="mini", inputs=None,
         inputs = {}
     if outputs is None:
         outputs = {}
-    wild = {"genome_version": cfg["genome_version"], "control": "NC"}
+    wild = {"genome_version": cfg["genome_version"], "control": "NC",
+            "pair_id": pair_id, "experiment": "T",
+            "tumor_r1": "T_R1.fq.gz", "tumor_r2": "T_R2.fq.gz",
+            "normal_r1": "NC_R1.fq.gz", "normal_r2": "NC_R2.fq.gz",
+            "rna_r1": "R1.fq.gz", "rna_r2": "R2.fq.gz"}
     if wildcards:
         wild.update(wildcards)
 
@@ -96,6 +100,9 @@ def render_rule(rules, name, config=None, pair_id="mini", inputs=None,
             return str(cfg["effective_memory_mb"])
         if key == "{pair_id}":
             return pair_id
+        if key == "{input}":
+            vals = inputs.values() if isinstance(inputs, dict) else inputs
+            return " ".join(str(v) for v in vals)
         m = re.match(r"^\{config\.([A-Za-z0-9_]+)\}$", key)
         if m:
             if m.group(1) not in cfg:
@@ -103,6 +110,9 @@ def render_rule(rules, name, config=None, pair_id="mini", inputs=None,
             return _replace_scalar(cfg[m.group(1)])
         m = re.match(r"^\{wildcard\.([A-Za-z0-9_]+)\}$", key)
         if m:
+            return str(wild[m.group(1)])
+        m = re.match(r"^\{([A-Za-z0-9_]+)\}$", key)
+        if m and m.group(1) in wild:
             return str(wild[m.group(1)])
         m = re.match(r"^\{input\.([A-Za-z0-9_]+)\}$", key)
         if m:

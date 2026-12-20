@@ -27,8 +27,9 @@
 #     mismatch; the port points arriba_draw at the file that exists.
 #   - RSEM/kallisto/salmon indexes are empty (null) in the hg38_chr21 test
 #     config and the rules are stage-gated upstream (rna_res_list: only
-#     'arriba' + 'call_mut' in default stages) — the rules are defined but
-#     only run when a stage target requests them and an index is configured.
+#     'arriba' + 'call_mut' in default stages) — the port gates each optional
+#     stage on a non-empty index so the default RNA plan schedules only the
+#     default stages and never runs with an empty index.
 # ============================================================================
 
 [workflow]
@@ -73,8 +74,8 @@ conda = "envs/rsem.yaml"
 name = "STAR_1_pass"
 when = "config.run_type == 'rna'"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}",
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}",
     index = "{config.output_dir}/{config.genome_version}/results/ref/STAR_index/.complete"
 }
 output = [
@@ -108,8 +109,8 @@ conda = "envs/rsem.yaml"
 name = "STAR_arriba_map"
 when = "config.run_type == 'rna'"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}",
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}",
     index = "{config.output_dir}/{config.genome_version}/results/ref/STAR_index/.complete",
     sj_filt = "{config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}/_STARpass1/SJ.filt"
 }
@@ -144,8 +145,8 @@ conda = "envs/rsem.yaml"
 name = "STAR_mut_map"
 when = "config.run_type == 'rna'"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}",
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}",
     index = "{config.output_dir}/{config.genome_version}/results/ref/STAR_index/.complete",
     # The index is built once by STAR_index; this input edge serializes the
     # pass1/output invalidation chain too.
@@ -178,10 +179,10 @@ conda = "envs/rsem.yaml"
 # ------------------------------------------------------------ RSEM quant ----
 [[rules]]
 name = "cal_exp_RSEM"
-when = "config.run_type == 'rna'"
+when = "config.run_type == 'rna' && config.rsem_index != ''"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}"
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}"
 }
 output = {
     genes = "{config.output_dir}/{config.genome_version}/results/summary/RSEM/{pair_id}/{pair_id}.genes.results",
@@ -198,7 +199,7 @@ conda = "envs/rsem.yaml"
 
 [[rules]]
 name = "RSEM_sort_genome"
-when = "config.run_type == 'rna'"
+when = "config.run_type == 'rna' && config.rsem_index != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/summary/RSEM/{pair_id}/{pair_id}.STAR.genome.bam" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/summary/RSEM/{pair_id}/{pair_id}.STAR.genome.sorted.bam" ]
 resources = { threads = 10 }
@@ -212,10 +213,10 @@ conda = "envs/rsem.yaml"
 # ------------------------------------------------------- kallisto / salmon ----
 [[rules]]
 name = "kallisto"
-when = "config.run_type == 'rna'"
+when = "config.run_type == 'rna' && config.kallisto_index != ''"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}"
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/summary/kallisto/{pair_id}/abundance.tsv" ]
 resources = { threads = 10 }
@@ -226,10 +227,10 @@ conda = "envs/rsem.yaml"
 
 [[rules]]
 name = "salmon"
-when = "config.run_type == 'rna'"
+when = "config.run_type == 'rna' && config.salmon_index != ''"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}"
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/summary/salmon/{pair_id}/quant.sf" ]
 resources = { threads = 10 }

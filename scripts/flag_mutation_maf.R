@@ -234,6 +234,28 @@ run_region_annotation <- function(maf_file,
   message("Number of variants in MAF: ", nrow(maf))
   message("Number of BED tracks: ", nrow(bed_list))
 
+  if (nrow(bed_list) == 0L) {
+    # Empty/header-only BED list: make the no-annotation outcome explicit
+    # instead of writing blank count/label columns.
+    maf$bed_annotation_count <- 0L
+    maf$bed_annotation_labels <- "NONE"
+    outdir <- dirname(output_file)
+    if (!dir.exists(outdir)) {
+      dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+    }
+    fwrite(
+      maf,
+      output_file,
+      sep = "\t",
+      quote = FALSE,
+      na = ""
+    )
+    message("No BED tracks configured; wrote explicit zero annotations (bed_annotation_labels=NONE).")
+    message("Done.")
+    message("Output written to: ", output_file)
+    return(invisible(maf))
+  }
+
   maf_gr <- maf_to_granges(
     maf = maf,
     chr_col = chr_col,

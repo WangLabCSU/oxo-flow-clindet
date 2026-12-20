@@ -4,11 +4,54 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
+  # G1 audit remediation (2026-12-20): full linux-64 conda closure
+  # pinned to exact channel::name=version=build from a conda dry-run
+  # solve over the declared channels; direct dependencies first.
+  # Original dependency notes:
   # pinned to 2.9.7: the 2.9.10 hdfd78af_2 build's strelka2 binary segfaults
   # in the dynamic loader on glibc 2.39 hosts (live-verified, even from the
   # pristine conda package; starling2 from the same package is unaffected)
-  - strelka=2.9.7
-  - manta
-  - tabix
-  - libboost=1.85.0
   # libboost version must be 1.85.0 or lower
+  # Direct dependencies (exact builds)
+  - bioconda::strelka=2.9.7=0
+  - bioconda::manta=1.6.0=py27h9948957_6
+  - bioconda::tabix=1.11=hdfd78af_0
+  - conda-forge::libboost=1.85.0=hba137d9_2
+  # Full transitive closure (exact builds)
+  - conda-forge::_openmp_mutex=4.5=20_gnu
+  - conda-forge::bzip2=1.0.8=hda65f42_10
+  - conda-forge::c-ares=1.34.9=hebe6cf0_0
+  - conda-forge::ca-certificates=2026.11.20=hbd8a1cb_0
+  - conda-forge::certifi=2019.11.28=py27h8c360ce_1
+  - bioconda::htslib=1.17=h6bc39ce_1
+  - conda-forge::icu=73.2=h59595ed_0
+  - conda-forge::keyutils=1.6.3=h7cc23a3_1
+  - conda-forge::krb5=1.20.1=hf9c8cef_0
+  - conda-forge::ld_impl_linux-64=2.46.1=bootstrap_ha15bf96_3
+  - conda-forge::libcurl=7.87.0=h6312ad2_0
+  - conda-forge::libdeflate=1.26=h351257e_0
+  - conda-forge::libedit=3.1.20260512=pl5321h373387f_0
+  - conda-forge::libev=4.33=h280c20c_3
+  - conda-forge::libffi=3.2.1=he1b5a44_1007
+  - conda-forge::libgcc=16.2.0=ha9f2e26_8
+  - conda-forge::libgcc-ng=16.2.0=h69a702a_8
+  - conda-forge::libgomp=16.2.0=he0feb66_8
+  - conda-forge::libnghttp2=1.51.0=hdcd2b5c_0
+  - conda-forge::libsqlite=3.46.0=hde9e2c9_0
+  - conda-forge::libssh2=1.10.0=haa6b8db_3
+  - conda-forge::libstdcxx=16.2.0=h934c35e_8
+  - conda-forge::libstdcxx-ng=16.2.0=hdf11a46_8
+  - conda-forge::libzlib=1.2.13=h4ab18f5_6
+  - conda-forge::ncurses=6.6=hdb14827_1
+  - conda-forge::openssl=1.1.1w=hd590300_0
+  - conda-forge::pip=20.1.1=pyh9f0ad1d_0
+  - conda-forge::python=2.7.15=h5a48372_1011_cpython
+  - conda-forge::python_abi=2.7=1_cp27mu
+  - conda-forge::readline=8.3=h45f7bd0_2
+  - conda-forge::setuptools=44.0.0=py27_0
+  - conda-forge::sqlite=3.46.0=h6d4b2fc_0
+  - conda-forge::tk=8.6.13=noxft_h4845f30_101
+  - conda-forge::wheel=0.37.1=pyhd8ed1ab_0
+  - conda-forge::xz=5.2.6=h166bdaf_0
+  - conda-forge::zlib=1.2.13=h4ab18f5_6
+  - conda-forge::zstd=1.5.6=ha6fb4c9_0

@@ -283,6 +283,105 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.rules["CM_call"]["shell"] += "\ngit clone https://example.invalid/x y\n"
         self.assert_caught("CM_call contains git clone")
 
+    def test_optional_rna_gates_are_caught(self):
+        cases = [
+            ("cal_exp_RSEM", "config.rsem_index != ''", "config.rsem_index"),
+            ("RSEM_sort_genome", "config.rsem_index != ''", "config.rsem_index"),
+            ("arriba_draw", "config.rsem_index != ''", "config.rsem_index"),
+            ("kallisto", "config.kallisto_index != ''", "config.kallisto_index"),
+            ("salmon", "config.salmon_index != ''", "config.salmon_index"),
+            ("STAR_isofox_map", "config.hmftools_ensembl_data_dir != ''",
+             "config.hmftools_ensembl_data_dir"),
+            ("isofox_call", "config.hmftools_ensembl_data_dir != ''",
+             "config.hmftools_ensembl_data_dir"),
+            ("TRUST4_setup", "config.trust4_enabled", "config.trust4_enabled"),
+            ("TRUST4_TBCR", "config.trust4_enabled", "config.trust4_enabled"),
+        ]
+        for name, gate, needle in cases:
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(gate, "true")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must gate on non-empty optional config" % name) in e
+                    for e in errs), errs)
+
+    def test_trust4_reference_nonempty_gate_is_caught(self):
+        for name in ("TRUST4_setup", "TRUST4_TBCR"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    " && config.trust4_f != ''", "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must require non-empty trust4 references" % name) in e
+                    for e in errs), errs)
+
+    def test_global_fastq_paths_and_pair_reads_are_caught(self):
+        self.rules["fastp_tumor_sample"]["block"] = (
+            self.rules["fastp_tumor_sample"]["block"].replace(
+                "{tumor_r1}", "{config.tumor_fastq_r1}"))
+        self.assert_caught("fastp_tumor_sample must use per-pair reads token")
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["STAR_1_pass"]["block"] = rules["STAR_1_pass"]["block"].replace(
+            "{rna_r1}", "reads_R1.fq.gz")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any("STAR_1_pass must use per-pair rna_r1/rna_r2" in e
+                            for e in errs), errs)
+        sheet = check_static.ROOT.joinpath("samplesheet.csv").read_text().replace(
+            ",rna_r2", "")
+        errs = check_static.audit_guard_errors(
+            self.rules, files={"samplesheet.csv": sheet})
+        self.assertTrue(any("samplesheet.csv must declare per-pair column rna_r2" in e
+                            for e in errs), errs)
+        main = check_static.ROOT.joinpath("main.oxoflow").read_text()
+        errs = check_static.audit_guard_errors(
+            self.rules, main_text=main + '\ntumor_fastq_r1 = "x"\n')
+        self.assertTrue(any("main.oxoflow must not define global FASTQ" in e
+                            for e in errs), errs)
+
+    def test_wgs_exome_target_bed_regression_is_caught(self):
+        for name in ("M2_ST_wgs", "M2_SNC_wgs"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "-L {input.regions}", "-L {config.target_bed}")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must pass -L {input.regions}" % name) in e for e in errs), errs)
+                self.assertTrue(any(
+                    ("%s must not restrict WGS GetPileupSummaries to the exome target BED" % name) in e
+                    for e in errs), errs)
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "regions = \"{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed\"\n", "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must declare the whole-genome regions BED input" % name) in e
+                    for e in errs), errs)
+
+    def test_single_instance_aggregation_guards_are_caught(self):
+        for name in ("make_region_bed_list", "combined_multiqc_prep_multiqc_data",
+                     "combined_multiqc", "vardict_wgs_bed_wgs"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    'when = "', 'when = "wildcard.control != \'\' && ', 1)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must be a single-instance rule" % name) in e
+                    for e in errs), errs)
+        for name in ("make_region_bed_list", "combined_multiqc_prep_multiqc_data",
+                     "combined_multiqc"):
+            with self.subTest(rule=name, part="pairs-list"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    " && config.pairs_list != []", "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must gate on a non-empty pairs list" % name) in e
+                    for e in errs), errs)
+
     def test_merge_script_multiallelic_and_provenance_guards_are_caught(self):
         src = check_static.ROOT.joinpath("scripts/merge_caller_vcfs.py").read_text()
         errs = check_static.audit_guard_errors(

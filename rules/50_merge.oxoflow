@@ -65,10 +65,10 @@ conda = "envs/clindet.yaml"
 # ------------------------------------------------------- mutation flagging ----
 [[rules]]
 name = "make_region_bed_list"
-when = "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')"
+when = "(config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != []"
 input = []
 output = [ "{config.output_dir}/{config.genome_version}/results/bed_list.tsv" ]
-description = "write BED track list for mutation flagging (upstream make_region_bed_list; annotate_beds config -> name/path TSV)"
+description = "single-instance BED track list for mutation flagging (upstream make_region_bed_list; annotate_beds config -> name/path TSV)"
 shell = """set -euo pipefail
 if [ -s "{config.annotate_beds_file}" ]; then
     cp "{config.annotate_beds_file}" "{output[0]}"

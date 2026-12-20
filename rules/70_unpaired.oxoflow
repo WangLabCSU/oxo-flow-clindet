@@ -43,7 +43,7 @@ name = "unpaired"
 [[rules]]
 name = "fastp_tumor_sample_unpaired"
 when = "config.run_type == 'wes' && wildcard.control == ''"
-input = { R1 = "{config.tumor_fastq_r1}", R2 = "{config.tumor_fastq_r2}" }
+input = { R1 = "{tumor_r1}", R2 = "{tumor_r2}" }
 output = [
     "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R1.fastq.gz",
     "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}-T_R2.fastq.gz",

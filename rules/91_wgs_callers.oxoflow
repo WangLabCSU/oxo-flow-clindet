@@ -179,17 +179,19 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
     af_vcf = "{config.mutect2_vcf}",
-    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    regions = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-T_pileupsummaries.table" ]
 resources = { threads = 10 }
-description = "gatk GetPileupSummaries tumor (upstream WGS M2_ST; upstream omits -L but GATK 4.6.2 requires intervals — same fix as the WES port, the mini bed stands in for the WGS analysis region)"
+description = "gatk GetPileupSummaries tumor (upstream WGS M2_ST; whole-genome intervals from the reference .fai — no exome target BED)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_ST_wgs.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 rm -f {output[0]}
-gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.Tum} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}
+[ -s {input.regions} ] || { echo "ERROR: WGS whole-genome intervals BED missing: {input.regions}" >&2; exit 1; }
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.Tum} -V {input.af_vcf} -L {input.regions} -O {output[0]}
 [ -s {output[0]} ] || { echo "ERROR: M2_ST_wgs produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
@@ -200,17 +202,19 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = {
     NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
     af_vcf = "{config.mutect2_vcf}",
-    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa"
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    regions = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/recal/{pair_id}/{pair_id}-NC_pileupsummaries.table" ]
 resources = { threads = 10 }
-description = "gatk GetPileupSummaries normal (upstream WGS M2_SNC; -L as M2_ST)"
+description = "gatk GetPileupSummaries normal (upstream WGS M2_SNC; whole-genome intervals from the reference .fai — no exome target BED)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/M2_SNC_wgs.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 rm -f {output[0]}
-gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.NC} -V {input.af_vcf} -L {config.target_bed} -O {output[0]}
+[ -s {input.regions} ] || { echo "ERROR: WGS whole-genome intervals BED missing: {input.regions}" >&2; exit 1; }
+gatk GetPileupSummaries -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa -I {input.NC} -V {input.af_vcf} -L {input.regions} -O {output[0]}
 [ -s {output[0]} ] || { echo "ERROR: M2_SNC_wgs produced no output: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
@@ -415,10 +419,10 @@ conda = "envs/clindet.yaml"
 # ---------------------------------------------------------------- vardict ----
 [[rules]]
 name = "vardict_wgs_bed_wgs"
-when = "config.run_type == 'wgs' && wildcard.control != ''"
+when = "config.run_type == 'wgs'"
 input = [ "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{config.genome_version}.bed" ]
-description = "whole-genome regions bed from the reference .fai (upstream WGS vardict_wgs_bed)"
+description = "single-instance whole-genome regions BED from the reference .fai (upstream WGS vardict_wgs_bed; shared by WGS VarDict and M2_ST/M2_SNC GetPileupSummaries)"
 shell = """set -euo pipefail
 TMP_OUT={output[0]}.tmp
 trap 'rm -f "$TMP_OUT"' EXIT

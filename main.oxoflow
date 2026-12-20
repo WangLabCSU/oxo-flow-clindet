@@ -31,13 +31,13 @@ run_type = "wes"
 output_dir = "mini_test"
 genome_version = "hg38_chr21"
 
-# Reads (upstream samplesheet columns Tumor_R1_file_path / Normal_R1_file_path
-# ...). The sample-sheet pairs (pairs_file above) drive {pair_id}/{experiment}/
-# {control} fan-out; these config paths are the fixture FASTQ locations.
-tumor_fastq_r1 = "test/fixtures/reads/mini-T_R1.fq.gz"
-tumor_fastq_r2 = "test/fixtures/reads/mini-T_R2.fq.gz"
-normal_fastq_r1 = "test/fixtures/reads/mini-NC_R1.fq.gz"
-normal_fastq_r2 = "test/fixtures/reads/mini-NC_R2.fq.gz"
+# Reads are PER PAIR: the samplesheet columns `tumor_r1`, `tumor_r2`,
+# `normal_r1`, `normal_r2` (and `rna_r1`, `rna_r2` for run_type = "rna")
+# bind directly as `{tumor_r1}`, `{normal_r1}`, `{rna_r1}`, ... in the
+# mapping rules, mirroring upstream's Tumor_R1_file_path /
+# Normal_R1_file_path columns. Every pair therefore maps its own reads; no
+# global FASTQ fallback is used. Leave normal columns empty for a
+# tumor-only pair.
 
 # Resources (upstream: config['resources'][genome_version])
 reference = "test/fixtures/refs/sequence/Homo_sapiens_assembly38_chr21.fasta"
@@ -132,10 +132,13 @@ annotate_beds_file = ""
 
 # ---------------------------------------------------------------------------
 # RNA (upstream wrapper/rna.smk; run_type = "rna"). Default stages:
-# [arriba, call_mut]; quant/isofox rules run when explicitly targeted.
+# [arriba, call_mut]. Optional stage rules are gated on their required
+# indexes/resources so the default RNA plan never schedules a stage with an
+# empty index/path: RSEM (rsem_index), kallisto (kallisto_index), salmon
+# (salmon_index), isofox (hmftools_ensembl_data_dir), arriba_draw (requires
+# the RSEM genome BAM), and TRUST4 (trust4_enabled + trust4_f/trust4_ref).
+# RNA reads are per-pair columns rna_r1/rna_r2 in samplesheet.csv.
 # ---------------------------------------------------------------------------
-rna_fastq_r1 = "test/fixtures/reads/mini-T_RNA_R1.fq.gz"
-rna_fastq_r2 = "test/fixtures/reads/mini-T_RNA_R2.fq.gz"
 rna_gtf = "test/fixtures/refs/annotations/mini_chr21.gtf"
 # SV annotation branch (issue #7; upstream WGS SV rules gate on the sansa
 # software config being present — absent upstream by default, so these are
@@ -161,12 +164,16 @@ salmon_index = ""
 # run_params.rna_caller_list in mini_test_data/rna/fusion/data/test_rna.yaml;
 # matches the six unrolled vcf2maf_rna_* rules in rules/rna/60_vcf2maf_merge.oxoflow)
 rna_caller_list = ["freebayes", "HaplotypeCaller", "lofreq", "Mutect2", "vardict", "varscan2"]
-# TRUST4 (upstream softwares_params[genome].trust4). The pinned checkout
-# (tag v1.1.5 commit 54967e39f73f393b0c4cab460d45f7133a15518e) is prepared
-# once by rna_fusion::TRUST4_setup into trust4_dir under output_dir (or
-# pre-staged there offline); per-pair TRUST4_TBCR rules only read it and
-# depend on the setup stamp. Paths below track the default output_dir /
-# genome_version; override for real runs (stage under BENCH_HOME/refdata).
+# TRUST4 (upstream softwares_params[genome].trust4) is an optional stage:
+# disabled by default (matching upstream's default stages [arriba, call_mut]).
+# Set trust4_enabled = true (with non-empty trust4_f/trust4_ref) to run it.
+# The pinned checkout (tag v1.1.5 commit
+# 54967e39f73f393b0c4cab460d45f7133a15518e) is prepared once by
+# rna_fusion::TRUST4_setup into trust4_dir under output_dir (or pre-staged
+# there offline); per-pair TRUST4_TBCR rules only read it and depend on the
+# setup stamp. Paths below track the default output_dir / genome_version;
+# override for real runs (stage under BENCH_HOME/refdata).
+trust4_enabled = false
 trust4_dir = "mini_test/hg38_chr21/results/ref/TRUST4"
 trust4_ref = "mini_test/hg38_chr21/results/ref/TRUST4/human_IMGT+C.fa"
 trust4_f = "mini_test/hg38_chr21/results/ref/TRUST4/hg38_bcrtcr.fa"

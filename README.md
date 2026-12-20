@@ -99,11 +99,16 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
   run that step (e.g. the live-test bench), pass `--arg skip_caveman=true`
   to drop the CaVEMan branch; the default `skip_caveman = false` keeps the
   upstream CaVEMan path on once `envs/caveman.post-deploy.sh` succeeds.
-  The `clindet`, `freec`, `sequenza` and `sequenza_r` environment specs pin
-  every direct dependency to the exact versions of the live-verified
-  environment (see the comments in `envs/*.yaml`); changing those pins
-  changes the env content hash and requires an env rebuild before a live
-  rerun.
+  The `clindet`, `freec`, `sequenza`, `sequenza_r`, `cancer_report`,
+  `clindet_mut`, `clindet_vep`, `arriba`, `caveman`, `delly`, `freebayes`,
+  `gatk4`, `hmftools`, `lofreq`, `multiqc`, `muse`, `rsem`, `strelka`,
+  `svaba` and `vardict` environment specs pin the **full linux-64 conda
+  closure** to exact `channel::name=version=build` (direct dependencies
+  first, then the complete transitive closure from a conda dry-run solve on
+  2026-12-20); see the comments in `envs/*.yaml`. `test/env_pin_check.py`
+  audits every spec for exact builds/immutable pins and no ranges. Changing
+  any pin changes the env content hash and requires an env rebuild before a
+  live rerun.
 
 ## Usage
 
@@ -141,9 +146,15 @@ setup `download_*` (x19), `build_bwa_index`/`build_star_index`/
 all zero-coverage here.
 
 The samplesheet (`samplesheet.csv`) holds one row per pair:
-`pair_id,experiment,control,experiment_type` — leave `control` empty for a
-tumor-only pair. Requires oxo-flow ≥ 0.16.0 (wildcard-scoped `when`
-predicates, `wildcard.<key>`, landed in v0.16.0 — Traitome/oxo-flow PR #187).
+`pair_id,experiment,control,experiment_type,tumor_r1,tumor_r2,normal_r1,normal_r2,rna_r1,rna_r2`.
+Read paths are **per pair**: `tumor_r1/r2` and `normal_r1/r2` feed the WES/WGS
+fastp rules, and `rna_r1/r2` feeds the RNA rules via direct pair-column tokens
+(`{tumor_r1}`, `{normal_r1}`, `{rna_r1}`, …; supported by oxo-flow ≥ 0.16.0).
+Leave `control` and the normal columns empty for a tumor-only pair, and leave
+the normal columns empty when no normal exists. A missing read column fails the
+strict placeholder gate at execution rather than silently reusing another
+pair's reads. Requires oxo-flow ≥ 0.16.0 (wildcard-scoped `when` predicates
+and pair columns, landed in v0.16.0 — Traitome/oxo-flow PR #187).
 
 ### Skipping CaVEMan (skip_caveman)
 
@@ -189,41 +200,54 @@ upstream CaVEMan path, rules and outputs unchanged **once
 `envs/caveman.post-deploy.sh` has succeeded in that env**; otherwise keep
 `skip_caveman = true`.
 
-### Limitation: tumor FASTQ paths are shared across pairs
+### Per-pair reads (multi-pair support)
 
 Upstream reads per-sample FASTQ paths from the sample sheet
-(`Tumor_R1_file_path` etc.). The port keeps the FASTQs in `[config]`
-(`tumor_fastq_r1/r2`, `normal_fastq_r1/r2`, `rna_fastq_r1/r2`), so **every
-pair consumes the same literal read files** (`fastp_tumor_sample` in
-`rules/00_common.oxoflow` and `fastp_tumor_sample_unpaired` in
-`rules/70_unpaired.oxoflow` expand over the pairs list but substitute the
-same config path). With a multi-pair sheet like the fixture (mini + mini2),
-all pairs process identical reads. Per-pair reads require either one pair
-per workflow invocation or replacing the config literals with per-pair
-paths (sample-sheet-driven inputs are an oxo-flow engine feature, not
-something a workflow file can express today).
+(`Tumor_R1_file_path` etc.). The port reads them from the same per-pair rows
+in `samplesheet.csv` (`tumor_r1/tumor_r2/normal_r1/normal_r2`,
+`rna_r1/rna_r2`), and every fastp/alignment/STAR rule consumes those tokens.
+The shipped sheet therefore has distinct mini and mini2 fixture read files
+(mini2 tumor/RNA files are separate fixture copies), and a multi-pair sheet
+maps each pair independently; `test/test_audit_g1.py` asserts distinct plans,
+executes fastp for two pairs, and proves the old global-read logic fails the
+guard.
 
-### RNA default stages (targeted)
+### RNA default stages (optional stages gated)
 
-The upstream mini-test default stages (`arriba`, `call_mut`) map to explicit
-rule targets; RSEM/kallisto/salmon/TRUST4 quant rules and isofox are not in
-the default stages upstream and run only when targeted:
+The upstream mini-test default stages (`arriba`, `call_mut`) are the only
+RNA rules scheduled by a default `run_type = "rna"` dry-run. Optional stages
+are gated on their required indexes/resources so the default plan never
+schedules an empty-index stage:
+
+- RSEM (`cal_exp_RSEM`, `RSEM_sort_genome`, and `arriba_draw` which needs
+  the RSEM genome BAM): requires non-empty `rsem_index`.
+- kallisto / salmon: require non-empty `kallisto_index` / `salmon_index`.
+- isofox (`STAR_isofox_map`, `isofox_call`): requires non-empty
+  `hmftools_ensembl_data_dir`.
+- TRUST4 (`TRUST4_setup`, `TRUST4_TBCR`): off by default; requires
+  `trust4_enabled = true` and non-empty `trust4_f`/`trust4_ref`.
+
+Enable the extras by supplying their resources, e.g.:
 
 ```bash
-oxo-flow run main.oxoflow --arg run_type=rna -j 8 \
-  -t fastp_trim -t STAR_1_pass -t STAR_arriba_map -t STAR_mut_map \
-  -t arriba_fusion -t link_bam -t SplitNCigarReads \
-  -t mutect2 -t M2_filter -t unpaired -t call_variants -t lofreq \
-  -t varscan2 -t norm_filter
+oxo-flow dry-run main.oxoflow --arg run_type=rna \
+  --arg rsem_index=/ref/rsem_index \
+  --arg kallisto_index=/ref/kallisto_index \
+  --arg salmon_index=/ref/salmon_index \
+  --arg hmftools_ensembl_data_dir=/ref/ensembl_data \
+  --arg trust4_enabled=true
 
-# quant extras (need rsem/kallisto/salmon indexes — empty in the fixture kit)
-oxo-flow run main.oxoflow --arg run_type=rna -t cal_exp_RSEM -t kallisto -t salmon -t TRUST4_TBCR
+oxo-flow run main.oxoflow --arg run_type=rna -j 8
 ```
+
+`test/run_rna.sh` dry-runs the default RNA plan without `-t` targets (asserting
+optional empty-index rules are skipped) and a second plan with the resources
+above (asserting each optional stage schedules).
 
 **TRUST4 reproducibility**: `TRUST4_setup` runs once and checks out
 `https://github.com/liulab-dfci/TRUST4.git` at tag `v1.1.5` (commit
-`54967e39f73f393b0c4cab460d45f7133a15518e`, matching the `trust4>=1.1.5`
-env floor in `envs/rsem.yaml`) under `trust4_dir` when `trust4_f` or
+`54967e39f73f393b0c4cab460d45f7133a15518e`, matching the exact
+`trust4=1.1.5` pin in `envs/rsem.yaml`) under `trust4_dir` when `trust4_f` or
 `trust4_ref` is missing, validating the pinned commit and writing a ready
 marker; per-pair `TRUST4_TBCR` rules only read those staged files and
 depend on the marker (no runtime clone/checkout or shared-directory race).
@@ -291,7 +315,7 @@ does not ship non-human references.
 
 | Upstream process/rule | oxo-flow rule | Tool (version) | Notes |
 |---|---|---|---|
-| fastp (T/N) | `fastp_tumor_sample` / `fastp_normal_sample` | fastp | identical flags (`-w 8 -Q -c -L`) |
+| fastp (T/N) | `fastp_tumor_sample` / `fastp_normal_sample` | fastp | identical flags (`-w 8 -Q -c -L`); inputs are per-pair `{tumor_r1}`/`{tumor_r2}` and `{normal_r1}`/`{normal_r2}` from `samplesheet.csv` |
 | bam flagstat (T/N) | `bam_flagstat_tumor` / `bam_flagstat_normal` | samtools | identical command |
 | map_reads (T/N) | `map_reads_tumor` / `map_reads_normal` | bwa 0.7.19, samtools | `bwa mem -MR` + `fixmate` + `sort`; consumes `reference_index` + `reference_bwa_index` staged under output_dir |
 | mark_duplicates (T/N) | `mark_duplicates_tumor` / `mark_duplicates_normal` | gatk4 4.6.2.0 (envs/gatk4.yaml) | `MarkDuplicates --CREATE_INDEX true`, `VALIDATION_STRINGENCY SILENT` |
@@ -302,7 +326,7 @@ does not ship non-human references.
 | picard_collect_wes (T/N) | `picard_collect_wes_tumor` / `picard_collect_wes_normal` | gatk4 (envs/gatk4.yaml) | `CollectHsMetrics` |
 | call_variants_HaplotypeCaller | `call_variants_HaplotypeCaller` | gatk4 (envs/gatk4.yaml) | identical `-A` annotation flags |
 | vardict_paired_mode | `vardict_paired_mode` | vardict-java 1.8.3 (envs/vardict.yaml) | `vardict-java` + `testsomatic.R` + `var2vcf_paired.pl` |
-| vardict_filter_somatic | `vardict_filter_somatic` | bcftools >=1.22 | StrongSomatic/LikelySomatic + `SSF <= 0.05` |
+| vardict_filter_somatic | `vardict_filter_somatic` | bcftools 1.25 | StrongSomatic/LikelySomatic + `SSF <= 0.05` |
 | varscan2 mpileup/call/processSomatic/filter | `varscan2_mpileup` … `merge_somatic` | varscan 2.4.6, samtools, bcftools | `--strand-filter 1`, `--output-vcf 1`, concat chain |
 | muse_call / muse_sump | `muse_call` / `muse_sump` | muse 2.1.2 (envs/muse.yaml) | `sump -E -n {threads} -D {dbsnp_gz}` |
 | mutect2 chain | `M2_ST`/`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter` | gatk4 (envs/gatk4.yaml) | `-pon` only when `wes_pon` set (upstream hg38_chr21 has none) |
@@ -321,16 +345,16 @@ does not ship non-human references.
 | merge_loop (somatic) | `merge_paired_maf` | merge_maf.R (verbatim) | driven via scripts/smk.R shim |
 | merge_paired_vcf | `merge_paired_vcf` | merge_caller_vcfs.py (audit-fixed) + pysam | splits multiallelic records into one biallelic record per ALT with projected AD/GT/INFO (preserves every allele), preserves caller-only INFO/FORMAT definitions and values from every input header (e.g. VarDict `STATUS`/`SSF`, VarScan2/MuSE `SOMATIC`, Mutect2 `TLOD`), resolves explicit `{pair_id}_T`/`{pair_id}_NC` sample columns and TUMOR/NORMAL aliases without positional guessing, populates `CALLER_FILTERS`/`CALLER_QUALS`/`CONSENSUS_PASS`/`TUMOR_SAMPLE`/`NORMAL_SAMPLE` + consensus FILTER, atomic output |
 | merge_loop_germline | `merge_paired_germ_maf` | merge_maf.R (verbatim) | `skip_caveman = true` uses companion `merge_paired_germ_maf_no_caveman` (same output; Strelka2+Manta MAF only) |
-| make_region_bed_list + flag_mutation_pairead_maf | `make_region_bed_list` + `flag_mutation_pairead_maf` | flag_mutation_maf.R (verbatim) | empty bed_list = header-only TSV |
+| make_region_bed_list + flag_mutation_pairead_maf | `make_region_bed_list` + `flag_mutation_pairead_maf` | flag_mutation_maf.R (verbatim) | `make_region_bed_list` is single-instance over the pair domain (fixed `results/bed_list.tsv`, no per-pair fan-out/race); an empty/header-only bed list writes explicit `bed_annotation_count=0` and `bed_annotation_labels=NONE` |
 | run_cancer_report | `run_cancer_report` | R >=4.4 (knitr, gpgr via post-deploy) | only MAF/panel/Rmd params; CNV/QC params unset (NULL) as in upstream default path |
-| combined_multiqc | `prep_multiqc_data` + `combined_multiqc_prep_multiqc_data` + `combined_multiqc` | multiqc | conpair/purple inputs out of scope |
+| combined_multiqc | `prep_multiqc_data` + `prep_multiqc_data_wgs` + `prep_multiqc_data_tumor_only` + `combined_multiqc_prep_multiqc_data` + `combined_multiqc` | multiqc | combined gather/report are single-instance over `config.pairs_list` (no per-pair output race) and include tumor-only WES filelists, so a tumor-only-only cohort gets a combined MultiQC report; conpair/purple inputs out of scope |
 | freec_config / freec_call_paired / plot_freec | `freec_config` / `freec_call_paired` / `plot_freec` | Control-FREEC 11.6, sambamba 1.0.1 | `config_freec.py` + `config_exome.ini`; fail-closed with explicit `cnv_fixture_fallback` + known EM signature note; stale outputs/notes + plot stub cleared on rerun; `when = "config.cnv_enabled"` |
 | sequenza bam2seqz/binning/call | `sequenza_bam2seqz` / `sequenza_seqz_binning` / `sequenza_call` | sequenza-utils 3.0.0, r-sequenza 3.0.0 | upstream's referenced `scripts/sequenza.R` does not exist in the tree — port ships the standard extract→fit→results chain (`scripts/sequenza_call.R`), fail-closed with explicit fixture fallback + provenance note + atomic outputs |
 | CNA_exomedepth | `CNA_exomedepth` | ExomeDepth 1.1.18 | fail-closed call/annotation/counts; explicit fixture fallback, annotation-fallback and `zero_calls` sidecars; atomic RDS/TSV; upstream counts over hardcoded exons.hg19 (dead `target.file` read) — port keeps that and adds `use_target_bed` for the mini fixture |
 | CNA_ASCAT / ASCAT_EXTRACT_PURITYPLOIDY | `CNA_ASCAT` / `ASCAT_EXTRACT_PURITYPLOIDY` | ASCAT 3.2.0, alleleCounter | fail-closed `ASCAT.R` with validated explicit `ascat_gender`/`ascat_chroms`/GC/rt config; `ascat_pp.R` rejects NULL rdata without fixture provenance and copies the sidecar; atomic outputs |
 | WGS mapping/recal/QC | shared `00_common` rules | bwa/gatk4/picard | upstream WGS map_reads/markdup/BQSR/recal_link are identical to WES |
-| WGS callers (no exome restrictions) | `rules/91_wgs_callers.oxoflow` | gatk4/muse/vardict/varscan/strelka2/manta (conda envs) | no `--intervals`/`--callRegions`/`--exome`; Manta emits somaticSV; germline Strelka takes BOTH bams (WES: normal only) and merges real `{pair_id}_T`/`{pair_id}_NC` headers (`_wgs`); vardict regions from staged `.fai` (`vardict_wgs_bed_wgs`); WGS MuSE intentionally no target filter |
-| RNA STAR | `STAR_index` + `STAR_1_pass` / `STAR_arriba_map` / `STAR_mut_map` / `STAR_isofox_map` | STAR 2.7.11b | one-time `STAR_index` under output_dir; per-pair rules consume index read-only; `SJ.filt` keeps all contigs (no chr1/2/X/Y regex) |
+| WGS callers (no exome restrictions) | `rules/91_wgs_callers.oxoflow` | gatk4/muse/vardict/varscan/strelka2/manta (conda envs) | no exome `--intervals`/`--callRegions`/`--exome`; Manta emits somaticSV; germline Strelka takes BOTH bams (WES: normal only) and merges real `{pair_id}_T`/`{pair_id}_NC` headers (`_wgs`); WGS regions BED is built once from the staged reference `.fai` (`vardict_wgs_bed_wgs`) and shared by WGS VarDict and `M2_ST_wgs`/`M2_SNC_wgs` GetPileupSummaries (`-L {input.regions}`, never the exome `target_bed`; GATK requires intervals, so the whole-genome BED supplies them without exome restriction); WGS MuSE intentionally no target filter |
+| RNA STAR | `STAR_index` + `STAR_1_pass` / `STAR_arriba_map` / `STAR_mut_map` / `STAR_isofox_map` | STAR 2.7.11b | one-time `STAR_index` under output_dir; per-pair reads `{rna_r1}`/`{rna_r2}` from `samplesheet.csv`; per-pair rules consume index read-only; `SJ.filt` keeps all contigs (no chr1/2/X/Y regex); `STAR_isofox_map` is gated on a non-empty `hmftools_ensembl_data_dir` |
 | WGS picard_collect_wgs / picard_flength_wgs | `picard_collect_wgs_{tumor,normal}` / `picard_flength_wgs_{tumor,normal}` | picard | CollectWgsMetrics + CollectInsertSizeMetrics (telomerecat is "departed" upstream — not ported) |
 | SV_delly chain | `SV_delly` → `SV_delly_sample_tsv` → `SV_delly_filter_somatic` → `SV_delly_to_vcf` → `delly_filter` → `delly2bnd` | delly 1.7.2 (envs/delly.yaml), bcftools | verbatim; `delly2bnd.py` verbatim (upstream env lacks cyvcf2 — added to envs/clindet.yaml, upstream bug) |
 | SV_svaba | `SV_svaba` | svaba 1.2.0 (envs/svaba.yaml) | verbatim run |
@@ -425,16 +449,22 @@ header-only Strelka merges) are separate and documented above.
 # Test
 
 ```bash
+# Requires oxo-flow >= 0.16.0 on PATH, or OXO=/path/to/oxo-flow.
 bash test/run.sh      # DNA: static checks + executed offline regression suites + validate/lint/dry-run
-bash test/run_rna.sh  # RNA: validate + lint + dry-run (default stages)
+bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage dry-runs
 ```
 
-`test/run.sh` runs `python3 test/check_static.py` (offline static assertions:
-metadata scope matches the 195 rule names, per-rule Java scratch dirs, strict
-shell guards/validations, shared-reference/target-BED staging, fail-closed CNV
-guards, merge/multiallelic/sample-rename guards, STAR/TRUST4 contracts) plus
-**executed** offline suites that exercise real scripts/rule shells with minimal
-fixtures and stubbed external-tool boundaries:
+`test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
+`PATH` (CI installs v0.16.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
+message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
+(offline static assertions: metadata scope matches the 195 rule names,
+per-rule Java scratch dirs, strict shell guards/validations,
+shared-reference/target-BED staging, fail-closed CNV guards,
+merge/multiallelic/sample-rename guards, STAR/TRUST4 contracts, optional RNA
+gates, per-pair read tokens, WGS whole-genome intervals, and single-instance
+aggregations) plus **executed** offline suites that exercise real
+scripts/rule shells with minimal fixtures and stubbed external-tool
+boundaries:
 
 - `test/test_merge_and_rename.py` — deterministic numeric merge fixture
   (multiallelic split, alt-specific AD/DP/VAF/GT, provenance/FILTER, explicit
@@ -477,10 +507,28 @@ fixtures and stubbed external-tool boundaries:
 - `test/test_static_guards.py` — mutation tests for every guard family in
   `audit_guard_errors` (each representative mutation must make the audit fail
   with the expected diagnostic).
+- `test/test_audit_g1.py` — executed G1 audit regression + mutation suite:
+  default RNA plan skips optional empty-index stages and enables them with
+  indexes/targets; per-pair read plans and executed fastp shells use distinct
+  reads; WGS `M2_ST_wgs`/`M2_SNC_wgs` use the whole-genome `.fai` intervals BED
+  (never the exome target BED) and fail closed when it is missing; multi-pair
+  aggregations are single-instance (no race) and tumor-only-only cohorts get a
+  combined MultiQC filelist/report (executed shells); old ungated/exome/global-read/
+  paired-only aggregator logic mutations fail the guards.
+- `test/test_rna_rules.py` / `test/test_optional_rna.py` also exercise the
+  default and optional RNA rule shells with stubs.
+- `test/env_pin_check.py` — offline audit of every `envs/*.yaml`: exact
+  `channel::name=version=build` pins for the full closure, allowed channels,
+  no ranges/unpinned entries, immutable git pins where present; compares
+  against the recorded solve closure `test/env_pin_snapshot.json`.
 
-These suites require `pysam` and (for the R tests) `Rscript`; CI installs both
-(`r-base-core` + `pip install pysam`). The R suite stubs only external package
-functions at the tool boundary — no heavy bioconda env is installed in CI.
+These suites require `pysam`, `Rscript`, and an oxo-flow binary (>= 0.16.0 on
+PATH or `OXO=...`); CI installs `r-base-core`, `pysam`, and oxo-flow v0.16.0.
+The R suite stubs only external package functions at the tool boundary — no
+heavy bioconda env is installed in CI. `test/test_audit_g1.py` also includes a
+real-package flag-mutation check when data.table/GenomicRanges are installed
+(skipped otherwise; the stub profile still exercises the explicit empty-BED
+output in CI).
 
 ## Live verification
 
@@ -494,15 +542,16 @@ paired + tumor-only rules succeeded, exit 0 (2026-12-15, commit
 and MultiQC, but **not** the CaVEMan branch, the VEP/MAF/case-report tail,
 opt-in BQSR/CNV, or the WGS/RNA trees.
 
-**Audit remediation (2026-12-18, branch `fix/live-audit-clindet`)**: the
-changes in this branch add three shared staging rules
+**Audit remediation (2026-12-18, branch `fix/live-audit-clindet`; G1 audit
+follow-up 2026-12-20)**: the changes add four shared staging rules
 (`reference_index`, `reference_bwa_index`, `target_bed_index`,
-`known_sites_index`) plus `STAR_index`/`TRUST4_setup` and pin the `clindet`/`freec`/`sequenza`/
-`sequenza_r` env specs to exact live-verified versions. A full bench
-`--rerun` therefore requires rebuilding the changed env content hashes
-(not done as part of this fix; no heavy env was installed) and is **not**
-yet reflected in the historical evidence row above. Engine validation and
-the executed offline suites are reported in the PR.
+`known_sites_index`), `STAR_index`/`TRUST4_setup`, per-pair read columns,
+optional RNA stage gates, WGS whole-genome intervals, and single-instance
+aggregations, and pin **every** `envs/*.yaml` to its full linux-64 conda
+closure to exact builds. A full bench `--rerun` therefore requires rebuilding
+the changed env content hashes (not done as part of this fix; no heavy env was
+installed) and is **not** yet reflected in the historical evidence row above.
+Engine validation and the executed offline suites are reported in the PR.
 
 | Scope | Evidence | Notes |
 |---|---|---|
