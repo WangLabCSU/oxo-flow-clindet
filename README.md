@@ -105,7 +105,10 @@ git clone https://github.com/WangLabCSU/oxo-flow-clindet.git
   `svaba` and `vardict` environment specs pin the **full linux-64 conda
   closure** to exact `channel::name=version=build` (direct dependencies
   first, then the complete transitive closure from a conda dry-run solve on
-  2026-12-20); see the comments in `envs/*.yaml`. `test/env_pin_check.py`
+  2026-12-20; the closures were re-solved on 2026-12-21 with `sysroot_linux-64`
+  pinned to 2.17 so they solve on glibc 2.17+ hosts, including the glibc 2.28
+  live-test host where the earlier 2.39 sysroot/kernel-headers pins were
+  unsatisfiable; see the comments in `envs/*.yaml`. `test/env_pin_check.py`
   audits every spec for exact builds/immutable pins and no ranges. Changing
   any pin changes the env content hash and requires an env rebuild before a
   live rerun.

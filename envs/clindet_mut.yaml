@@ -66,8 +66,8 @@ dependencies:
   - conda-forge::gxx_linux-64=16.2.0=h223162a_4
   - conda-forge::icu=79.1=py314hb486520_0
   - conda-forge::jq=1.8.2=h280c20c_1
-  - conda-forge::kernel-headers_linux-64=6.12.0=he073ed8_6
-  - conda-forge::keyutils=1.6.3=h7cc23a3_1
+  - conda-forge::kernel-headers_linux-64=3.10.0=he073ed8_18
+  - conda-forge::keyutils=1.6.3=hebe6cf0_2
   - conda-forge::krb5=1.22.5=hcdfc7bb_0
   - conda-forge::ld_impl_linux-64=2.46.1=bootstrap_ha15bf96_3
   - conda-forge::lerc=4.3.0=he78707d_0
@@ -120,10 +120,9 @@ dependencies:
   - conda-forge::openssl=3.6.5=h781a0a9_0
   - conda-forge::pandoc=3.15=ha770c72_0
   - conda-forge::pcre2=10.49=h8b3dc9c_0
-  - conda-forge::pip=26.3.1=pyh145f28c_0
   - conda-forge::pixman=0.46.4=h54a6638_3
   - conda-forge::pthread-stubs=0.4=h7cc23a3_1004
-  - conda-forge::python=3.15.3=hbb36913_100_cp315
+  - conda-forge::python=3.15.3=hbb36913_101_cp315
   - conda-forge::python_abi=3.15=9_cp315
   - conda-forge::pyyaml=6.0.5=py315h4aa9e2b_0
   - conda-forge::r-abind=1.4_8=r45hacb3a79_2
@@ -247,7 +246,7 @@ dependencies:
   - conda-forge::r-yaml=2.3.12=r45hddc5280_1
   - conda-forge::readline=8.3=h45f7bd0_2
   - conda-forge::sed=4.10=h529d415_1
-  - conda-forge::sysroot_linux-64=2.39=hc4b9eeb_6
+  - conda-forge::sysroot_linux-64=2.17=h0157908_18
   - conda-forge::tk=8.6.13=noxft_h1df4ec4_4
   - conda-forge::tktable=2.10=h0eb2ad0_11
   - conda-forge::tomlkit=0.15.3=pyh5ded981_0
