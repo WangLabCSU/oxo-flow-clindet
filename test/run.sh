@@ -5,14 +5,26 @@
 # (wildcard.control), so each run type validates + dry-runs here.
 # Usage: ./test/run.sh            (uses ./main.oxoflow)
 #        OXO=/path/to/oxo-flow ./test/run.sh
+#
+# Requires an oxo-flow binary (>= 0.16.0) on PATH, or OXO=/path/to/oxo-flow.
+# CI installs oxo-flow v0.16.0; the static/executed suite below still runs
+# offline, but validate/lint/dry-run and test/test_audit_g1.py plan checks
+# need the engine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OXO=${OXO:-oxo-flow}
 PY=${PYTHON:-python3}
+if ! command -v "$OXO" >/dev/null 2>&1 && [ ! -x "$OXO" ]; then
+  echo "ERROR: oxo-flow not found. Install it or set OXO=/path/to/oxo-flow (see README Test)." >&2
+  exit 2
+fi
+export OXO
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/clindet-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 "$PY" test/check_static.py
+"$PY" test/env_pin_check.py
+"$PY" test/test_env_pin.py
 # Executed offline regression suites (stubbed external tool boundaries):
 # merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
 # reference/target-BED staging, RNA STAR/TRUST4, optional WGS/SV/CaVEMan,
@@ -26,6 +38,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/test_optional_wgs.py
 "$PY" test/test_optional_rna.py
 "$PY" test/test_optional_shells.py
+"$PY" test/test_audit_g1.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
 # structure checks (run_type-gated behavior is exercised by the dry-run loop).

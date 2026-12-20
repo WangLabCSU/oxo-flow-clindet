@@ -5,4 +5,31 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  - muse=2.1.2
+  # G1 audit remediation (2026-12-20): full linux-64 conda closure
+  # pinned to exact channel::name=version=build from a conda dry-run
+  # solve over the declared channels; direct dependencies first.
+  # Direct dependencies (exact builds)
+  - bioconda::muse=2.1.2=h3b3e331_3
+  # Full transitive closure (exact builds)
+  - conda-forge::_openmp_mutex=4.5=20_gnu
+  - conda-forge::bzip2=1.0.8=hda65f42_10
+  - conda-forge::c-ares=1.34.9=hebe6cf0_0
+  - conda-forge::ca-certificates=2026.11.20=hbd8a1cb_0
+  - conda-forge::icu=73.2=h59595ed_0
+  - conda-forge::keyutils=1.6.3=h7cc23a3_1
+  - conda-forge::krb5=1.22.5=hcdfc7bb_0
+  - conda-forge::libcurl=8.21.0=hcf29cc6_1
+  - conda-forge::libedit=3.1.20260512=pl5321h373387f_0
+  - conda-forge::libev=4.33=h280c20c_3
+  - conda-forge::libgcc=16.2.0=ha9f2e26_8
+  - conda-forge::libgcc-ng=16.2.0=h69a702a_8
+  - conda-forge::libgomp=16.2.0=he0feb66_8
+  - conda-forge::liblzma=5.8.5=h7cc23a3_0
+  - conda-forge::libnghttp2=1.71.0=hc5e5977_1
+  - conda-forge::libssh2=1.11.1=h1814cea_3
+  - conda-forge::libstdcxx=16.2.0=h934c35e_8
+  - conda-forge::libstdcxx-ng=16.2.0=hdf11a46_8
+  - conda-forge::libzlib=1.3.2=hc0fcb76_4
+  - conda-forge::ncurses=6.6=hdb14827_1
+  - conda-forge::openssl=3.6.5=h781a0a9_0
+  - conda-forge::zstd=1.5.7=hb78ec9c_7

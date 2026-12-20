@@ -565,6 +565,8 @@ class WgsCallerTests(BaseRuleTest):
         return proc, entries
 
     def test_wgs_caller_rules_use_staged_ref_and_clear_stale(self):
+        wgs_bed = self.make_input("in/wgs_regions.bed", "chr21\t0\t900\n")
+        exome_bed = str(ROOT / "test/fixtures/bed/exome_target_hg38_chr21.bed")
         cases = [
             ("mutect2_wgs", {"Tum": str(self.bam_t), "NC": str(self.bam_n),
                              "ref": str(self.staged_ref)}, "Mutect2"),
@@ -572,9 +574,11 @@ class WgsCallerTests(BaseRuleTest):
              {"Tum": str(self.bam_t), "NC": str(self.bam_n), "ref": str(self.staged_ref)},
              "HaplotypeCaller"),
             ("M2_ST_wgs", {"Tum": str(self.bam_t), "af_vcf": str(self.make_input("in/af.vcf")),
-                           "ref": str(self.staged_ref)}, "GetPileupSummaries"),
+                           "ref": str(self.staged_ref), "regions": str(wgs_bed)},
+             "GetPileupSummaries"),
             ("M2_SNC_wgs", {"NC": str(self.bam_n), "af_vcf": str(self.make_input("in/af.vcf")),
-                            "ref": str(self.staged_ref)}, "GetPileupSummaries"),
+                            "ref": str(self.staged_ref), "regions": str(wgs_bed)},
+             "GetPileupSummaries"),
             ("M2_filter_wgs", {"ref": str(self.staged_ref),
                                "vcf": str(self.make_input("in/raw.vcf")),
                                "table": str(self.make_input("in/t.table")),
@@ -600,6 +604,10 @@ class WgsCallerTests(BaseRuleTest):
                 argv = " ".join(entries[-1]["args"])
                 self.assertIn(str(self.staged_ref), argv, name)
                 self.assertNotIn(str(self.input_ref), argv, name)
+                if name in ("M2_ST_wgs", "M2_SNC_wgs"):
+                    args = entries[-1]["args"]
+                    self.assertEqual(args[args.index("-L") + 1], str(wgs_bed), name)
+                    self.assertNotIn(exome_bed, argv, name)
                 self.assertTrue(entries[-1]["java_dir_exists"], name)
                 self.assertTrue(Path(outs[0]).exists(), name)
                 # stale cleanup on rerun after successful tool

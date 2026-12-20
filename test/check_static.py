@@ -435,6 +435,93 @@ def audit_guard_errors(rules, files=None, main_text=None):
             continue
         need("git clone" not in r["shell"],
              "%s contains git clone; TRUST4 setup must be a dedicated one-time rule" % name)
+
+    # ---- audit-G1 fixes: optional RNA stage gates + per-pair reads --------
+    rna_gates = {
+        "cal_exp_RSEM": "config.rsem_index != ''",
+        "RSEM_sort_genome": "config.rsem_index != ''",
+        "arriba_draw": "config.rsem_index != ''",
+        "kallisto": "config.kallisto_index != ''",
+        "salmon": "config.salmon_index != ''",
+        "STAR_isofox_map": "config.hmftools_ensembl_data_dir != ''",
+        "isofox_call": "config.hmftools_ensembl_data_dir != ''",
+        "TRUST4_setup": "config.trust4_enabled",
+        "TRUST4_TBCR": "config.trust4_enabled",
+    }
+    for name, gate in rna_gates.items():
+        b = rules.get(name, {}).get("block", "")
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        when_expr = wm.group(1) if wm else ""
+        need(gate in when_expr,
+             "%s must gate on non-empty optional config %s" % (name, gate))
+    for name in ("TRUST4_setup", "TRUST4_TBCR"):
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"',
+                       rules.get(name, {}).get("block", ""))
+        we = wm.group(1) if wm else ""
+        need("config.trust4_f != ''" in we and "config.trust4_ref != ''" in we,
+             "%s must require non-empty trust4 references" % name)
+    read_rules = {
+        "fastp_tumor_sample": ("{tumor_r1}", "{tumor_r2}"),
+        "fastp_normal_sample": ("{normal_r1}", "{normal_r2}"),
+        "fastp_tumor_sample_unpaired": ("{tumor_r1}", "{tumor_r2}"),
+    }
+    for name, toks in read_rules.items():
+        b = rules.get(name, {}).get("block", "")
+        for tok in toks:
+            need(tok in b, "%s must use per-pair reads token %s" % (name, tok))
+    for name in ("fastp_trim", "STAR_1_pass", "STAR_arriba_map", "STAR_mut_map",
+                 "cal_exp_RSEM", "kallisto", "salmon", "STAR_isofox_map"):
+        b = rules.get(name, {}).get("block", "")
+        need("{rna_r1}" in b and "{rna_r2}" in b,
+             "%s must use per-pair rna_r1/rna_r2 reads" % name)
+    for name, r in rules.items():
+        need("{config.tumor_fastq_r1}" not in r["block"] and
+             "{config.normal_fastq_r1}" not in r["block"] and
+             "{config.rna_fastq_r1}" not in r["block"],
+             "%s still uses global config FASTQ paths instead of per-pair reads" % name)
+    main_text = main_text if main_text is not None else text_of("main.oxoflow")
+    need("tumor_fastq_r1" not in main_text and "rna_fastq_r1" not in main_text,
+         "main.oxoflow must not define global FASTQ config paths")
+    sheet = text_of("samplesheet.csv").splitlines()
+    sheet_header = sheet[0] if sheet else ""
+    for col in ("tumor_r1", "tumor_r2", "normal_r1", "normal_r2", "rna_r1", "rna_r2"):
+        need(col in sheet_header.split(","),
+             "samplesheet.csv must declare per-pair column %s" % col)
+
+    # ---- audit-G1 fixes: WGS whole-genome intervals (no exome BED) --------
+    for name in ("M2_ST_wgs", "M2_SNC_wgs"):
+        b = rules.get(name, {}).get("block", "")
+        sh = rules.get(name, {}).get("shell", "")
+        need("regions = " in b and
+             "results/vcf/paired/{config.genome_version}.bed" in b,
+             "%s must declare the whole-genome regions BED input" % name)
+        need("-L {input.regions}" in sh,
+             "%s must pass -L {input.regions} (whole-genome intervals)" % name)
+        need("{config.target_bed}" not in b and "{config.target_bed}" not in sh,
+             "%s must not restrict WGS GetPileupSummaries to the exome target BED" % name)
+        need("[ -s {input.regions} ]" in sh,
+             "%s must fail closed when the whole-genome intervals BED is missing" % name)
+
+    # ---- audit-G1 fixes: single-instance aggregations + tumor-only report -
+    agg_when = {}
+    for name in ("make_region_bed_list", "combined_multiqc_prep_multiqc_data",
+                 "combined_multiqc", "vardict_wgs_bed_wgs"):
+        b = rules.get(name, {}).get("block", "")
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        we = wm.group(1) if wm else ""
+        agg_when[name] = we
+        need(we and "wildcard." not in we,
+             "%s must be a single-instance rule (no pair wildcard in when)" % name)
+    for name in ("make_region_bed_list", "combined_multiqc_prep_multiqc_data",
+                 "combined_multiqc"):
+        need("config.pairs_list != []" in agg_when[name],
+             "%s must gate on a non-empty pairs list" % name)
+    for name in ("combined_multiqc_prep_multiqc_data", "combined_multiqc"):
+        need("config.run_type == 'wes' || config.run_type == 'wgs'" in agg_when[name] and
+             "config.run_report" in agg_when[name],
+             "%s must run once for paired and tumor-only WES/WGS report cohorts" % name)
+    need("config.run_type == 'wgs'" in agg_when["vardict_wgs_bed_wgs"],
+         "vardict_wgs_bed_wgs must be the single-instance WGS regions BED producer")
     merge_py = text_of("scripts/merge_caller_vcfs.py")
     need("len(rec.alleles) < 3" not in merge_py,
          "merge_caller_vcfs.py still drops multiallelic records")

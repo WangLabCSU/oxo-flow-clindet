@@ -1,3 +1,3 @@
-pair_id,experiment,control,experiment_type
-mini,mini-T,mini-NC,wes
-mini2,mini-T,,wes
+pair_id,experiment,control,experiment_type,tumor_r1,tumor_r2,normal_r1,normal_r2,rna_r1,rna_r2
+mini,mini-T,mini-NC,wes,test/fixtures/reads/mini-T_R1.fq.gz,test/fixtures/reads/mini-T_R2.fq.gz,test/fixtures/reads/mini-NC_R1.fq.gz,test/fixtures/reads/mini-NC_R2.fq.gz,test/fixtures/reads/mini-T_RNA_R1.fq.gz,test/fixtures/reads/mini-T_RNA_R2.fq.gz
+mini2,mini-T,,wes,test/fixtures/reads/mini2-T_R1.fq.gz,test/fixtures/reads/mini2-T_R2.fq.gz,,,test/fixtures/reads/mini2-T_RNA_R1.fq.gz,test/fixtures/reads/mini2-T_RNA_R2.fq.gz

@@ -85,8 +85,8 @@ expand_inputs = [
     { pattern = "{config.output_dir}/{config.genome_version}/results/multiqc_data/{pair_id}/filelist.txt", variables = { pair_id = "config.pairs_list" } }
 ]
 output = [ "{config.output_dir}/{config.genome_version}/results/multiqc/filelist.txt" ]
-when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.run_report)"
-description = "merge per-sample filelists into one (upstream combined_multiqc_prep_multiqc_data)"
+when = "(config.run_report && (config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != [])"
+description = "single-instance merge of all per-pair filelists (paired + tumor-only; upstream combined_multiqc_prep_multiqc_data)"
 shell = """set -euo pipefail
 cat {input} | sort -u > {output[0]}
 [ -s {output[0]} ] || { echo "ERROR: combined_multiqc_prep_multiqc_data produced an empty filelist: {output[0]}" >&2; exit 1; }"""
@@ -97,8 +97,8 @@ conda = "envs/clindet.yaml"
 name = "combined_multiqc"
 input = [ "{config.output_dir}/{config.genome_version}/results/multiqc/filelist.txt" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/multiqc_report.html" ]
-when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.run_report)"
-description = "run MultiQC on the filelist (upstream combined_multiqc)"
+when = "(config.run_report && (config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != [])"
+description = "single-instance MultiQC report over the combined filelist (upstream combined_multiqc; includes tumor-only cohorts)"
 shell = """multiqc -f -o . -l {input[0]} --filename {output[0]}"""
 [rules.environment]
 conda = "envs/multiqc.yaml"

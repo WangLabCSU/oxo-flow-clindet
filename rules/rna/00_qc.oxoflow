@@ -19,7 +19,8 @@
 #
 # NEW [config] keys required by the RNA port (draft; to be added to
 # main.oxoflow [config] when the RNA path is wired in):
-#   rna_fastq_r1 / rna_fastq_r2   RNA reads (upstream samplesheet R1/R2_file_path)
+#   samplesheet columns rna_r1 / rna_r2   per-pair RNA reads (upstream
+#                                         samplesheet R1/R2_file_path)
 #   rna_gtf                       upstream resources[genome].GTF
 #   (STAR index is built once by STAR_index under output_dir, not a [config] key)
 #   rsem_index / kallisto_index / salmon_index   (empty in the hg38_chr21 test config)
@@ -50,8 +51,8 @@ name = "rna_qc"
 name = "fastp_trim"
 when = "config.run_type == 'rna'"
 input = {
-    R1 = "{config.rna_fastq_r1}",
-    R2 = "{config.rna_fastq_r2}"
+    R1 = "{rna_r1}",
+    R2 = "{rna_r2}"
 }
 output = [
     "{config.output_dir}/{config.genome_version}/results/trimmed/{pair_id}_R1.fastq.gz",
