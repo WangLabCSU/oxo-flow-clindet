@@ -26,6 +26,32 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.rules["map_reads_tumor"]["shell"] += "\nbwa index {config.reference}\n"
         self.assert_caught("map_reads_tumor lazily runs bwa index")
 
+    def test_placeholder_tool_log_is_caught(self):
+        for name in ("call_config_strelka", "CM_call"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = "set -euo pipefail\ntouch {output[0]}\n"
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s still creates a placeholder tool log output" % name) in e
+                    for e in errs), errs)
+        # Removing the non-empty log validation must also be caught.
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["CM_call"]["shell"] = rules["CM_call"]["shell"].replace(
+            '[ -s "$LOG" ]', "true")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "CM_call must capture real tool output" in e for e in errs), errs)
+
+    def test_bundled_bwa_mr_flag_is_caught(self):
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["map_reads_tumor"]["shell"] = rules["map_reads_tumor"]["shell"].replace(
+            "-M -R", "-MR")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "map_reads_tumor must pass bwa -M and -R as separate flags" in e
+            for e in errs), errs)
+
     def test_inline_target_bed_rewrite_is_caught(self):
         self.rules["call_config_strelka"]["shell"] = (
             "set -euo pipefail\n"

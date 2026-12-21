@@ -11,6 +11,8 @@ Covers:
 - executed shell checks for M2_ST_wgs fail-closed intervals, FASTP per-pair
   reads and combined MultiQC filelist/report shells.
 """
+import csv
+import gzip
 import json
 import os
 import re
@@ -92,12 +94,55 @@ def sheet_row(pair_id, experiment, control, tumor_r1, tumor_r2,
                      normal_r1, normal_r2, rna_r1, rna_r2]) + "\n"
 
 
+def ensure_sheet_reads(tree):
+    """Create tiny gzip FASTQ placeholders for every reads/* path in the sheet.
+
+    oxo-flow >= 0.38 fails dry-run closed on missing declared source inputs;
+    the custom-cohort plan tests only exercise planning, so a deterministic
+    tiny fixture per referenced read path is enough (mirrors the shipped
+    fixture reads the default sheet uses).
+    """
+    sheet = tree / "samplesheet.csv"
+    if not sheet.is_file():
+        return
+    with sheet.open(newline="") as fh:
+        reader = csv.DictReader(fh)
+        columns = [c for c in (reader.fieldnames or [])
+                   if c in ("tumor_r1", "tumor_r2", "normal_r1", "normal_r2",
+                            "rna_r1", "rna_r2")]
+        for row in reader:
+            for col in columns:
+                rel = (row.get(col) or "").strip()
+                if not rel:
+                    continue
+                path = tree / rel
+                if path.exists():
+                    continue
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(gzip.compress(b"@r1\nACGT\n+\nIIII\n"))
+
+
 def copy_workflow_tree(tmp):
+    """Copy the workflow plus every path a dry-run-validated temp tree needs.
+
+    oxo-flow >= 0.38 validates declared conda env specs, script paths and
+    fixture inputs relative to the workflow directory; copying only
+    main/rules/samplesheet made plan/mutation dry-runs fail closed before
+    their assertions (engine 0.36.1 did not check these).
+    """
     dst = Path(tmp) / "repo"
     dst.mkdir()
     shutil.copy2(str(ROOT / "main.oxoflow"), str(dst / "main.oxoflow"))
     shutil.copy2(str(ROOT / "samplesheet.csv"), str(dst / "samplesheet.csv"))
     shutil.copytree(str(ROOT / "rules"), str(dst / "rules"))
+    for name in ("envs", "scripts", "report"):
+        src = ROOT / name
+        if src.is_dir():
+            shutil.copytree(str(src), str(dst / name))
+    fixtures = ROOT / "test" / "fixtures"
+    if fixtures.is_dir():
+        (dst / "test").mkdir()
+        shutil.copytree(str(fixtures), str(dst / "test" / "fixtures"))
     return dst
 
 
@@ -163,6 +208,18 @@ def assert_per_pair_reads_plan(test, instances):
 
 
 @unittest.skipUnless(OXO, "oxo-flow binary (OXO / PATH) is required for plan tests")
+class TreeCopyContractTests(unittest.TestCase):
+    def test_copy_workflow_tree_carries_envs_scripts_fixtures(self):
+        with tempfile.TemporaryDirectory(prefix="clindet-copy-") as tmp:
+            tree = copy_workflow_tree(tmp)
+            for rel in ("main.oxoflow", "samplesheet.csv", "rules", "envs",
+                        "scripts", "report", "test/fixtures"):
+                self.assertTrue((tree / rel).exists(), "temp tree missing " + rel)
+            # Guard the 0.38 env-validation regression: the copied tree must
+            # carry every env spec, not just the workflow entry/rule files.
+            self.assertTrue(list((tree / "envs").glob("*.yaml")))
+
+
 class PlanAuditTests(unittest.TestCase):
     def test_default_rna_plan_skips_optional_stages_and_uses_pair_reads(self):
         proc = run_plan(ROOT, ["--arg", "run_type=rna"])
@@ -244,6 +301,7 @@ class PlanAuditTests(unittest.TestCase):
             sheet_row("pB", "pB-T", "pB-N", "reads/pB-T_R1.fq.gz", "reads/pB-T_R2.fq.gz",
                       "reads/pB-N_R1.fq.gz", "reads/pB-N_R2.fq.gz",
                       "reads/pB_R1.fq.gz", "reads/pB_R2.fq.gz"))
+        ensure_sheet_reads(tree)
         proc = run_plan(tree)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         insts = parse_plan(proc.stdout)
@@ -267,6 +325,7 @@ class PlanAuditTests(unittest.TestCase):
             SHEET_HEADER +
             sheet_row("only", "only-T", "", "reads/only-T_R1.fq.gz", "reads/only-T_R2.fq.gz",
                       "", "", "reads/only_R1.fq.gz", "reads/only_R2.fq.gz"))
+        ensure_sheet_reads(tree)
         proc = run_plan(tree)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         insts = parse_plan(proc.stdout)
@@ -308,6 +367,7 @@ class PlanAuditTests(unittest.TestCase):
                       "reads/pA-N_R1.fq.gz", "reads/pA-N_R2.fq.gz") +
             sheet_row("pB", "pB-T", "pB-N", "reads/pB-T_R1.fq.gz", "reads/pB-T_R2.fq.gz",
                       "reads/pB-N_R1.fq.gz", "reads/pB-N_R2.fq.gz"))
+        ensure_sheet_reads(tree)
         proc = run_plan(tree)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         insts = parse_plan(proc.stdout)
@@ -328,6 +388,7 @@ class PlanAuditTests(unittest.TestCase):
         (tree / "samplesheet.csv").write_text(
             SHEET_HEADER +
             sheet_row("only", "only-T", "", "reads/only-T_R1.fq.gz", "reads/only-T_R2.fq.gz"))
+        ensure_sheet_reads(tree)
         proc2 = run_plan(tree)
         self.assertEqual(proc2.returncode, 0, proc2.stdout)
         insts2 = parse_plan(proc2.stdout)

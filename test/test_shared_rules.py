@@ -2,6 +2,7 @@
 """Executed shell tests for shared reference/target-BED staging and MuSE."""
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -155,8 +156,9 @@ if log:
 os.makedirs(run_dir, exist_ok=True)
 wf = os.path.join(run_dir, "runWorkflow.py")
 with open(wf, "w") as fh:
-    fh.write("#!/usr/bin/env bash\nexit 0\n")
+    fh.write("#!/usr/bin/env bash\necho \"stub runWorkflow ok\"\nexit 0\n")
 os.chmod(wf, 0o755)
+print("stub %s configured" % tool)
 base = os.path.join(run_dir, "results", "variants")
 os.makedirs(base, exist_ok=True)
 if tool == "configManta.py":
@@ -295,7 +297,13 @@ class ReferenceIndexTests(unittest.TestCase):
                     sq = {c["SN"] for c in bf.header.to_dict().get("SQ", [])}
                 self.assertIn("chrX", sq, "patch_bam_contigs must add staged ref contigs")
                 self.assertEqual(snapshot_dir(self.ref_dir), self.ref_snap)
-                self.assertIn(ref_staged, bwa_log.read_text())
+                log_text = bwa_log.read_text()
+                self.assertIn(ref_staged, log_text)
+                bwa_line = log_text.strip().splitlines()[-1].split()
+                self.assertIn("-M", bwa_line)
+                self.assertIn("-R", bwa_line,
+                              "bwa mem must pass the read group with a separate -R token")
+                self.assertNotIn("-MR", bwa_line)
                 # Failure injection removes stale output and preserves input ref.
                 out_bam.write_bytes(b"stale-bam")
                 proc_fail = rule_harness.run_shell(
@@ -470,6 +478,12 @@ class TargetBedAndStrelkaTests(unittest.TestCase):
                 self.assertEqual(entries[-1]["callRegions"], str(self.gz))
                 self.assertIn(str(ref), entries[-1]["args"])
                 self.assertNotIn(str(self.bed), " ".join(entries[-1]["args"]))
+                log_idx = int(re.search(r"LOG=\{output\[(\d+)\]\}", shell_src).group(1))
+                log_path = Path(outs[log_idx])
+                self.assertTrue(log_path.exists(), log_path)
+                log_text = log_path.read_text()
+                self.assertIn("stub runWorkflow ok", log_text)
+                self.assertIn("configured", log_text)
         # Concurrent pairs consume the same read-only staged files safely.
         config = {"output_dir": str(self.out), "genome_version": self.genome,
                   "run_type": "wes"}

@@ -85,9 +85,10 @@ if [ -e "$run_dir/runWorkflow.py" ]; then
   exit 2
 fi
 mkdir -p "$run_dir"
-printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$run_dir/runWorkflow.py"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "stub runWorkflow ok"' 'exit 0' > "$run_dir/runWorkflow.py"
 chmod +x "$run_dir/runWorkflow.py"
 printf '%s\n' "$(basename "$0")" > "$run_dir/configured"
+echo "stub $(basename "$0") configured"
 '''
 
 
@@ -181,6 +182,16 @@ def check_config_dir_cleanup_mock(rules):
                   "%s: mock config tool was not invoked" % name)
             check((run_dir / "runWorkflow.py").exists(),
                   "%s: mock runWorkflow.py was not regenerated" % name)
+            log_files = sorted((tmp / "outputs").glob("out*"))
+            check(len(log_files) == 1,
+                  "%s: expected the declared log output only, got %r" % (
+                      name, [str(p) for p in log_files]))
+            if log_files:
+                log_text = log_files[0].read_text()
+                check(log_text.strip() != "",
+                      "%s: declared tool log is empty" % name)
+                check("stub runWorkflow ok" in log_text,
+                      "%s: declared log lacks runWorkflow diagnostics" % name)
         finally:
             shutil.rmtree(str(tmp), ignore_errors=True)
 
@@ -334,6 +345,20 @@ def audit_guard_errors(rules, files=None, main_text=None):
         b = rules.get(name, {}).get("block", "")
         need(staged_ref in b and staged_fai in b and staged_ref + ".bwt" in b,
              "%s must consume the staged reference + bwa index" % name)
+        sh = rules.get(name, {}).get("shell", "")
+        need("-M -R" in sh and "-MR" not in sh,
+             "%s must pass bwa -M and -R as separate flags" % name)
+
+    for name in sorted(CONFIG_DIR_RULES | {"CM_call"}):
+        r = rules.get(name)
+        if not r:
+            continue
+        sh = r["shell"]
+        need("touch {output" not in sh,
+             "%s still creates a placeholder tool log output" % name)
+        need("LOG={output[" in sh and 'rm -f "$LOG"' in sh and
+             '>"$LOG" 2>&1' in sh and '[ -s "$LOG" ]' in sh,
+             "%s must capture real tool output into the declared log and validate non-empty" % name)
     vn = rules.get("vcf_norm_vardict", {})
     need(staged_fai in vn.get("block", "") and "samtools faidx" not in vn.get("shell", ""),
          "vcf_norm_vardict must read staged .fai without lazy faidx")

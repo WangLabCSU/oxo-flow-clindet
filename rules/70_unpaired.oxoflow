@@ -70,7 +70,7 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/unpaired/{pair_id}-T.sorted.bam" ]
 # threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
 resources = { threads = 24 }
-description = "bwa mem -MR + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired; consumes output-staged reference + bwa index)"
+description = "bwa mem -M -R + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/map_reads_tumor_unpaired.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -79,7 +79,7 @@ for ext in amb ann bwt pac sa; do
     [ -s {input.ref}.$ext ] || { echo "ERROR: staged bwa index missing {input.ref}.$ext" >&2; exit 1; }
 done
 [ -s {input.fai} ] || { echo "ERROR: staged reference .fai missing {input.fai}" >&2; exit 1; }
-bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
+bwa mem -t {effective_threads} -M -R '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
 [ -s "$SCRATCH/sorted.bam" ] || { echo "ERROR: mapping produced no BAM for {pair_id}" >&2; exit 1; }
 python3 scripts/patch_bam_contigs.py "$SCRATCH/sorted.bam" "$SCRATCH/header.bam" {input.fai}
 [ -s "$SCRATCH/header.bam" ] || { echo "ERROR: patch_bam_contigs produced no BAM for {pair_id}" >&2; exit 1; }
@@ -248,9 +248,14 @@ shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta
-configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref}
-{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[1]}"""
+LOG={output[1]}
+rm -f "$LOG"
+if ! { configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref} && {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 
@@ -274,9 +279,14 @@ shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka
-configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka --callRegions {input.regions_gz}
-{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[1]}"""
+LOG={output[1]}
+rm -f "$LOG"
+if ! { configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka --callRegions {input.regions_gz} && {config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 

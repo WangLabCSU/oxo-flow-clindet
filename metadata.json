@@ -289,7 +289,7 @@
     "R >= 4.4 (knitr, data.table, gpgr via post-deploy)"
   ],
   "installation": {
-    "engine": "oxo-flow >= 0.16.0",
+    "engine": "oxo-flow >= 0.38.0",
     "toolchain": "conda envs (envs/*.yaml) for every tool/computational rule (default WES, opt-in BQSR, WGS, RNA, CaVEMan; the six all* aggregators, CM_cnv touch-only and two site-provided sansa rules declare no env): gatk4, vardict, muse, lofreq, freebayes, varscan, strelka2, manta, clindet_vep, delly, svaba, arriba; CaVEMan wrapper/post-processing/core binaries have no bioconda/conda-forge packages and are built from pinned upstream sources by envs/caveman.post-deploy.sh; VEP cache installed via the clindet_vep env post-deploy",
     "requirements": [
       "Reference data: genome FASTA + .fai + .dict, target BED, dbSNP / Mills indels / gnomAD VCFs (paths in [config])",

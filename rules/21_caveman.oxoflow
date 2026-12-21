@@ -51,9 +51,15 @@ fi
 rm -f {output[0]} {output[1]} {output[2]} {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed
 mkdir -p {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman
 printf 'chrZzz\\t1\\t100\\n' > {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed
-caveman.pl -outdir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman -reference {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai -tc {input.Tcnv} -nc {input.NCcnv} -td 2 -nd 2 -tumour-bam {input.Tum} -normal-bam {input.NC} -ignore-file {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed -s {config.genome_version} -sa {config.genome_version} -seqType WGS -t {threads} -no-flagging
-[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: caveman.pl did not produce expected VCFs: {output[0]} {output[1]}" >&2; exit 1; }
-touch {output[2]}"""
+LOG={output[2]}
+rm -f "$LOG"
+if ! caveman.pl -outdir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/caveman -reference {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai -tc {input.Tcnv} -nc {input.NCcnv} -td 2 -nd 2 -tumour-bam {input.Tum} -normal-bam {input.NC} -ignore-file {config.output_dir}/{config.genome_version}/results/cnv/paired/{pair_id}/{pair_id}_ig.bed -s {config.genome_version} -sa {config.genome_version} -seqType WGS -t {threads} -no-flagging >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: caveman.pl did not produce expected VCFs: {output[0]} {output[1]}" >&2; rm -f "$LOG"; exit 1; }
+[ -s "$LOG" ] || { echo "ERROR: caveman.pl produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/caveman.yaml"
 

@@ -82,6 +82,7 @@ if os.path.basename(sys.argv[0]) == "caveman.pl":
     for p in json.loads(os.environ.get("STUB_CAVEMAN_OUTS", "[]")):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(os.environ.get("STUB_CONTENT", "fresh").encode())
+    print("caveman.pl stub ok")
 else:
     out = args[args.index("-o") + 1]
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -132,6 +133,7 @@ class CavemanTests(BaseRuleTest):
         self.assertEqual(ig.read_text(), "chrZzz\t1\t100\n")
         self.assertEqual(muts.read_bytes(), b"fresh1")
         self.assertTrue(snps.exists() and log.exists())
+        self.assertIn("caveman.pl stub ok", log.read_text())
         self.assertFalse((self.input_ref_dir / "reference.fa.fai").exists())
         self.assertEqual(self.snapshot(self.input_ref_dir),
                          {"reference.fa": self.input_ref.read_bytes()})
@@ -146,6 +148,7 @@ class CavemanTests(BaseRuleTest):
         proc = self.run_rule("CM_call", inputs, outputs,
                              env=dict(env, STUB_FAIL="1"))
         self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("caveman forced failure", proc.stderr)
         self.assertFalse(muts.exists() or snps.exists() or log.exists())
 
     def test_cm_call_fail_closed_when_tool_creates_no_vcfs(self):
@@ -500,8 +503,9 @@ if os.environ.get("STUB_FAIL") == "1":
 run_dir = args[args.index("--runDir") + 1]
 os.makedirs(run_dir, exist_ok=True)
 wf = os.path.join(run_dir, "runWorkflow.py")
-open(wf, "w").write("#!/usr/bin/env bash\nexit 0\n")
+open(wf, "w").write("#!/usr/bin/env bash\necho \"stub runWorkflow ok\"\nexit 0\n")
 os.chmod(wf, 0o755)
+print("stub %s configured" % tool)
 base = os.path.join(run_dir, "results", "variants")
 os.makedirs(base, exist_ok=True)
 if tool == "configManta.py":
@@ -770,6 +774,10 @@ class WgsCallerTests(BaseRuleTest):
                 self.assertIn(str(self.staged_ref), argv)
                 self.assertNotIn(str(self.input_ref), argv)
                 self.assertFalse((base / "stale.extra").exists())
+                log_path = Path(outs[-1])
+                log_text = log_path.read_text()
+                self.assertIn("configured", log_text)
+                self.assertIn("stub runWorkflow ok", log_text)
                 # stale log cleared before tool on failure
                 stale_log = Path(outs[-1])
                 stale_log.write_text("stale\n")

@@ -39,9 +39,14 @@ shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
 rm -f {output[2]}
-configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --referenceFasta {input.ref}
-{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[2]}"""
+LOG={output[2]}
+rm -f "$LOG"
+if ! { configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --referenceFasta {input.ref} && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 
@@ -65,9 +70,14 @@ shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
 rm -f {output[1]}
-configureStrelkaGermlineWorkflow.py --bam {input.Tum} --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
-{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[1]}"""
+LOG={output[1]}
+rm -f "$LOG"
+if ! { configureStrelkaGermlineWorkflow.py --bam {input.Tum} --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 
@@ -108,9 +118,14 @@ shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
 rm -f {output[2]}
-configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
-{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[2]}"""
+LOG={output[2]}
+rm -f "$LOG"
+if ! { configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 

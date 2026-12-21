@@ -181,9 +181,14 @@ shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta
-configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref}
-{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[0]}"""
+LOG={output[0]}
+rm -f "$LOG"
+if ! { configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref} && {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 
@@ -207,9 +212,14 @@ shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka
-configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.regions_gz}
-{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4
-touch {output[1]}"""
+LOG={output[1]}
+rm -f "$LOG"
+if ! { configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.regions_gz} && {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
+    cat "$LOG" >&2
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG" ] || { echo "ERROR: Manta/Strelka workflow produced no log output: $LOG" >&2; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/strelka.yaml"
 
