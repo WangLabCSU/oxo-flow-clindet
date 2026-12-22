@@ -200,7 +200,7 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{p
 # / 8-core host). bwa mem output is invariant to -t, so results are
 # unchanged; the smaller demand only affects scheduling.
 resources = { threads = 24 }
-description = "bwa mem -MR + fixmate + sort for tumor (upstream map_reads; consumes output-staged reference + bwa index)"
+description = "bwa mem -M -R + fixmate + sort for tumor (upstream map_reads; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/map_reads_tumor.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -209,7 +209,7 @@ for ext in amb ann bwt pac sa; do
     [ -s {input.ref}.$ext ] || { echo "ERROR: staged bwa index missing {input.ref}.$ext" >&2; exit 1; }
 done
 [ -s {input.fai} ] || { echo "ERROR: staged reference .fai missing {input.fai}" >&2; exit 1; }
-bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
+bwa mem -t {effective_threads} -M -R '@RG\\tID:{pair_id}_T\\tPL:Illumia\\tSM:{pair_id}_T\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
 [ -s "$SCRATCH/sorted.bam" ] || { echo "ERROR: mapping produced no BAM for {pair_id}" >&2; exit 1; }
 python3 scripts/patch_bam_contigs.py "$SCRATCH/sorted.bam" "$SCRATCH/header.bam" {input.fai}
 [ -s "$SCRATCH/header.bam" ] || { echo "ERROR: patch_bam_contigs produced no BAM for {pair_id}" >&2; exit 1; }
@@ -231,7 +231,7 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{pair_id}-NC.sorted.bam" ]
 # threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
 resources = { threads = 24 }
-description = "bwa mem -MR + fixmate + sort for normal (upstream map_reads; consumes output-staged reference + bwa index)"
+description = "bwa mem -M -R + fixmate + sort for normal (upstream map_reads; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/map_reads_normal.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -240,7 +240,7 @@ for ext in amb ann bwt pac sa; do
     [ -s {input.ref}.$ext ] || { echo "ERROR: staged bwa index missing {input.ref}.$ext" >&2; exit 1; }
 done
 [ -s {input.fai} ] || { echo "ERROR: staged reference .fai missing {input.fai}" >&2; exit 1; }
-bwa mem -t {effective_threads} -MR '@RG\\tID:{pair_id}_NC\\tPL:Illumia\\tSM:{pair_id}_NC\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
+bwa mem -t {effective_threads} -M -R '@RG\\tID:{pair_id}_NC\\tPL:Illumia\\tSM:{pair_id}_NC\\tLB:DNA-Seq' {input.ref} {input.R1} {input.R2} | samtools fixmate -O bam - - | samtools sort -@ {effective_threads} -m 512M -O bam -o "$SCRATCH/sorted.bam"
 [ -s "$SCRATCH/sorted.bam" ] || { echo "ERROR: mapping produced no BAM for {pair_id}" >&2; exit 1; }
 python3 scripts/patch_bam_contigs.py "$SCRATCH/sorted.bam" "$SCRATCH/header.bam" {input.fai}
 [ -s "$SCRATCH/header.bam" ] || { echo "ERROR: patch_bam_contigs produced no BAM for {pair_id}" >&2; exit 1; }

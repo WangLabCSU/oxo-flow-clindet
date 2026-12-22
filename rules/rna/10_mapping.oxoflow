@@ -25,6 +25,9 @@
 #   - RSEM_sort_genome emits {pair_id}.STAR.genome.sorted.bam; arriba_draw
 #     (20_fusion.oxoflow) waits for .STAR.genome.sort.bam — upstream filename
 #     mismatch; the port points arriba_draw at the file that exists.
+#   - STAR_arriba_map captures real STAR + samtools stdout/stderr into the
+#     declared {pair_id}_star.log (scratch temp, atomic publish, non-empty
+#     validated; failure diagnostics printed to stderr) instead of touch.
 #   - RSEM/kallisto/salmon indexes are empty (null) in the hg38_chr21 test
 #     config and the rules are stage-gated upstream (rna_res_list: only
 #     'arriba' + 'call_mut' in default stages) — the port gates each optional
@@ -125,18 +128,35 @@ description = "STAR 2nd pass with chimera options for arriba + samtools sort/ind
 shell = """set -euo pipefail
 IDX_DIR={config.output_dir}/{config.genome_version}/results/ref/STAR_index
 OUT_DIR={config.output_dir}/{config.genome_version}/results/mapped/STAR/{pair_id}
-rm -f {output.bam} {output.stamp} {output.um_fq1} {output.um_fq2} "$OUT_DIR/Aligned.out.bam" "$OUT_DIR/Unmapped.out.mate1" "$OUT_DIR/Unmapped.out.mate2"
+LOG={output.stamp}
+rm -f {output.bam} {output.um_fq1} {output.um_fq2} "$OUT_DIR/Aligned.out.bam" "$OUT_DIR/Unmapped.out.mate1" "$OUT_DIR/Unmapped.out.mate2"
+rm -f "$LOG"
 mkdir -p "$OUT_DIR"
 [ -s "$IDX_DIR/genomeParameters.txt" ] || { echo "ERROR: STAR index not ready: $IDX_DIR" >&2; exit 1; }
-STAR --genomeDir "$IDX_DIR" --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix "$OUT_DIR/" --outReadsUnmapped Fastx --sjdbFileChrStartEnd {input.sj_filt} --sjdbGTFfile {config.rna_gtf} --outFilterMultimapNmax 50 --peOverlapNbasesMin 10 --alignSplicedMateMapLminOverLmate 0.5 --alignSJstitchMismatchNmax 5 -1 5 5 --chimSegmentMin 10 --chimOutType WithinBAM HardClip --chimJunctionOverhangMin 10 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --chimSegmentReadGapMax 3 --chimMultimapNmax 50 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c
-[ -s "$OUT_DIR/Aligned.out.bam" ] || { echo "ERROR: STAR_arriba_map produced no Aligned.out.bam" >&2; exit 1; }
-samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} "$OUT_DIR/Aligned.out.bam"
-samtools index {output.bam}
-[ -s {output.bam} ] || { echo "ERROR: STAR_arriba_map sorted BAM is empty: {output.bam}" >&2; exit 1; }
-mv "$OUT_DIR/Unmapped.out.mate1" {output.um_fq1}
-mv "$OUT_DIR/Unmapped.out.mate2" {output.um_fq2}
-[ -s {output.um_fq1} ] && [ -s {output.um_fq2} ] || { echo "ERROR: STAR_arriba_map unmapped FASTQ missing" >&2; exit 1; }
-touch {output.stamp}"""
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/STAR_arriba_map.{pair_id}.XXXXXX") || exit 1
+LOG_TMP="$SCRATCH/star_arriba_map.log"
+PUB_TMP=""
+trap 'rm -rf "$SCRATCH"; [ -z "$PUB_TMP" ] || rm -f "$PUB_TMP"' EXIT
+if ! {
+    STAR --genomeDir "$IDX_DIR" --runThreadN={threads} --outSAMtype BAM Unsorted --outFileNamePrefix "$OUT_DIR/" --outReadsUnmapped Fastx --sjdbFileChrStartEnd {input.sj_filt} --sjdbGTFfile {config.rna_gtf} --outFilterMultimapNmax 50 --peOverlapNbasesMin 10 --alignSplicedMateMapLminOverLmate 0.5 --alignSJstitchMismatchNmax 5 -1 5 5 --chimSegmentMin 10 --chimOutType WithinBAM HardClip --chimJunctionOverhangMin 10 --chimScoreDropMax 30 --chimScoreJunctionNonGTAG 0 --chimScoreSeparation 1 --chimSegmentReadGapMax 3 --chimMultimapNmax 50 --readFilesIn {input.R1} {input.R2} --readFilesCommand gunzip -c &&
+    [ -s "$OUT_DIR/Aligned.out.bam" ] &&
+    samtools sort -@ {threads} -m $(({effective_memory_mb} / 4 / {threads}))M -o {output.bam} "$OUT_DIR/Aligned.out.bam" &&
+    samtools index {output.bam} &&
+    [ -s {output.bam} ] &&
+    mv "$OUT_DIR/Unmapped.out.mate1" {output.um_fq1} &&
+    mv "$OUT_DIR/Unmapped.out.mate2" {output.um_fq2} &&
+    [ -s {output.um_fq1} ] && [ -s {output.um_fq2} ]
+} >"$LOG_TMP" 2>&1; then
+    if [ -s "$LOG_TMP" ]; then cat "$LOG_TMP" >&2; fi
+    rm -f {output.bam} {output.um_fq1} {output.um_fq2}
+    rm -f "$LOG"
+    exit 1
+fi
+[ -s "$LOG_TMP" ] || { echo "ERROR: STAR_arriba_map produced no log output" >&2; rm -f {output.bam} {output.um_fq1} {output.um_fq2}; rm -f "$LOG"; exit 1; }
+PUB_TMP=$(mktemp "$OUT_DIR/.{pair_id}_star.log.XXXXXX") || exit 1
+cp "$LOG_TMP" "$PUB_TMP"
+mv -f "$PUB_TMP" "$LOG"
+[ -s "$LOG" ] || { echo "ERROR: STAR_arriba_map published a missing or empty log: $LOG" >&2; rm -f {output.bam} {output.um_fq1} {output.um_fq2}; rm -f "$LOG"; exit 1; }"""
 [rules.environment]
 conda = "envs/rsem.yaml"
 

@@ -63,6 +63,24 @@ def parse_rules():
     return rules
 
 
+def rule_output_text(block):
+    """Return the rule's `output = ...` assignment (multiline list/dict or
+    single line), used to find rules that declare real log outputs."""
+    lines = block.splitlines()
+    for idx, line in enumerate(lines):
+        if not re.match(r"^output\s*=", line):
+            continue
+        out = [line]
+        if line.count("[") + line.count("{") <= line.count("]") + line.count("}"):
+            return "\n".join(out)
+        for nxt in lines[idx + 1:]:
+            out.append(nxt)
+            if nxt and not nxt[0].isspace():
+                break
+        return "\n".join(out)
+    return ""
+
+
 def strip_quotes_and_comments(shell):
     lines = [l for l in shell.splitlines() if not l.lstrip().startswith("#")]
     s = "\n".join(lines)
@@ -85,9 +103,10 @@ if [ -e "$run_dir/runWorkflow.py" ]; then
   exit 2
 fi
 mkdir -p "$run_dir"
-printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$run_dir/runWorkflow.py"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "stub runWorkflow ok"' 'exit 0' > "$run_dir/runWorkflow.py"
 chmod +x "$run_dir/runWorkflow.py"
 printf '%s\n' "$(basename "$0")" > "$run_dir/configured"
+echo "stub $(basename "$0") configured"
 '''
 
 
@@ -181,6 +200,16 @@ def check_config_dir_cleanup_mock(rules):
                   "%s: mock config tool was not invoked" % name)
             check((run_dir / "runWorkflow.py").exists(),
                   "%s: mock runWorkflow.py was not regenerated" % name)
+            log_files = sorted((tmp / "outputs").glob("out*"))
+            check(len(log_files) == 1,
+                  "%s: expected the declared log output only, got %r" % (
+                      name, [str(p) for p in log_files]))
+            if log_files:
+                log_text = log_files[0].read_text()
+                check(log_text.strip() != "",
+                      "%s: declared tool log is empty" % name)
+                check("stub runWorkflow ok" in log_text,
+                      "%s: declared log lacks runWorkflow diagnostics" % name)
         finally:
             shutil.rmtree(str(tmp), ignore_errors=True)
 
@@ -334,6 +363,139 @@ def audit_guard_errors(rules, files=None, main_text=None):
         b = rules.get(name, {}).get("block", "")
         need(staged_ref in b and staged_fai in b and staged_ref + ".bwt" in b,
              "%s must consume the staged reference + bwa index" % name)
+        sh = rules.get(name, {}).get("shell", "")
+        need("-M -R" in sh and "-MR" not in sh,
+             "%s must pass bwa -M and -R as separate flags" % name)
+
+    # ---- real tool-log capture + fail-closed contract (all declared .log) -
+    # Sweep every rule whose declared outputs contain a .log path (including
+    # the RNA STAR_arriba_map log), not just the Manta/Strelka config rules.
+    declared_log_rules = {
+        name for name, r in rules.items()
+        if re.search(r'\.log["\']', rule_output_text(r["block"]))
+    }
+    expected_log_rules = CONFIG_DIR_RULES | {"CM_call", "STAR_arriba_map"}
+    for name in sorted(declared_log_rules - expected_log_rules):
+        need(False, "%s declares a .log output but is not covered by the "
+                    "real-tool-log guard" % name)
+    for name in sorted(declared_log_rules):
+        r = rules.get(name)
+        if not r:
+            continue
+        sh = r["shell"]
+        need("touch {output" not in sh,
+             "%s still creates a placeholder tool log output" % name)
+        need(re.search(r'(?m)^\s*touch\s+', sh) is None,
+             "%s must not touch its log output (must publish real tool output)" % name)
+        need(re.search(r"LOG=\{output(?:\[[0-9]+\]|\.[A-Za-z0-9_]+)\}", sh) is not None
+             and 'rm -f "$LOG"' in sh
+             and re.search(r'>"\$LOG(?:_TMP)?" 2>&1', sh) is not None
+             and re.search(r'\[\s*-s\s+"\$LOG(?:_TMP)?"\s*\]', sh) is not None,
+             "%s must capture real tool output into the declared log and validate non-empty" % name)
+        need(re.search(r"\|\|\s*(?:true|:)(?=\s|;|$)", sh) is None,
+             "%s must not mask tool failures with || true" % name)
+        log_index = re.search(r"LOG=\{output\[(\d+)\]\}", sh)
+        if log_index:
+            out_text = rule_output_text(r["block"])
+            paths = re.findall(r'"([^"]+)"', out_text)
+            idx = int(log_index.group(1))
+            need(idx < len(paths) and paths[idx].endswith(".log"),
+                 "%s LOG={output[%d]} does not point at its declared .log output" % (
+                     name, idx))
+    star_stamp_block = rules.get("STAR_arriba_map", {}).get("block", "")
+    need(re.search(r'stamp\s*=\s*"[^"]*_star\.log"', star_stamp_block) is not None,
+         "STAR_arriba_map stamp output must remain its _star.log file")
+    # All-rules sweep: creating an output via touch is only allowed for
+    # upstream aggregator .done sentinels and CM_cnv's empty CNV BEDs.
+    touch_allowed = {"all", "all_vcf", "all_cnv", "all_sv", "all_unpaired",
+                     "all_unpaired_maf", "CM_cnv"}
+    for name, r in rules.items():
+        if re.search(r"(?m)^\s*touch\s+\{output", r["shell"]):
+            need(name in touch_allowed,
+                 "%s creates an empty placeholder output via touch" % name)
+    for name in sorted(CONFIG_DIR_RULES):
+        r = rules.get(name)
+        if not r:
+            continue
+        sh = r["shell"]
+        fail = re.search(
+            r'(?m)^if ! \{ (?P<cmd>[^\n]+) \} >"\$LOG" 2>&1; then\n'
+            r'\s+cat "\$LOG" >&2\n'
+            r'\s+rm -f "\$LOG"\n'
+            r'\s+exit 1\n'
+            r'fi$', sh)
+        need(fail is not None,
+             "%s must wrap config+runWorkflow in a fail-closed "
+             "if ! { ... } >\"$LOG\" 2>&1 block" % name)
+        if fail is not None:
+            cmd = fail.group("cmd").strip()
+            need("||" not in cmd and " && " in cmd and "runWorkflow.py" in cmd,
+                 "%s must chain config && runWorkflow without failure masking" % name)
+            need(re.search(r'runWorkflow\.py[^\n;]*-g 4\s*;?$', cmd) is not None,
+                 "%s fail-closed command must end at runWorkflow.py (no trailing "
+                 "masked command)" % name)
+        need(re.search(r'\[\s*-s\s+"\$LOG"\s*\]\s*\|\|\s*\{[^}\n]*exit 1[^}\n]*\}', sh)
+             is not None,
+             "%s must fail closed when the captured log is empty" % name)
+        need(sh.count('rm -f "$LOG"') >= 3,
+             "%s must clear stale/failed/empty logs" % name)
+    cm_sh = rules.get("CM_call", {}).get("shell", "")
+    cm_fail = re.search(
+        r'(?m)^if ! caveman\.pl (?P<cmd>[^\n]+) >"\$LOG" 2>&1; then\n'
+        r'\s+cat "\$LOG" >&2\n'
+        r'\s+rm -f "\$LOG"\n'
+        r'\s+exit 1\n'
+        r'fi$', cm_sh)
+    need(cm_fail is not None,
+         "CM_call must wrap caveman.pl in a fail-closed if ! ... >\"$LOG\" "
+         "2>&1 block")
+    if cm_fail is not None:
+        cm_cmd = cm_fail.group("cmd").strip()
+        need("||" not in cm_cmd and ";" not in cm_cmd and
+             cm_cmd.endswith("-no-flagging"),
+             "CM_call fail-closed caveman.pl command must not be masked/trailed")
+    need(re.search(r'\[\s*-s\s+"\$LOG"\s*\]\s*\|\|\s*\{[^}\n]*exit 1[^}\n]*\}', cm_sh)
+         is not None,
+         "CM_call must fail closed when the captured log is empty")
+    star_sh = rules.get("STAR_arriba_map", {}).get("shell", "")
+    need("LOG={output.stamp}" in star_sh,
+         "STAR_arriba_map must bind LOG to its declared stamp log")
+    need('SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/STAR_arriba_map.{pair_id}.XXXXXX") || exit 1'
+         in star_sh,
+         "STAR_arriba_map must capture logs in a per-pair scratch dir")
+    need('LOG_TMP="$SCRATCH/star_arriba_map.log"' in star_sh,
+         "STAR_arriba_map must redirect tool output into a scratch log")
+    need('trap \'rm -rf "$SCRATCH"' in star_sh and "EXIT" in star_sh,
+         "STAR_arriba_map must clean its scratch dir on exit")
+    star_chain = re.search(
+        r'(?s)if ! \{(?P<chain>.*?)\} >"\$LOG_TMP" 2>&1; then', star_sh)
+    need(star_chain is not None,
+         "STAR_arriba_map must run its tools in a fail-closed redirected block")
+    if star_chain is not None:
+        chain = star_chain.group("chain")
+        need("STAR --genomeDir" in chain and "samtools sort" in chain and
+             "samtools index" in chain and "Aligned.out.bam" in chain and
+             "Unmapped.out.mate1" in chain and "Unmapped.out.mate2" in chain and
+             "||" not in chain and "&&" in chain,
+             "STAR_arriba_map must chain STAR + samtools sort/index validation "
+             "without failure masking")
+    need(re.search(
+        r'(?s)if ! \{.*?\} >"\$LOG_TMP" 2>&1; then\n'
+        r'\s+if \[ -s "\$LOG_TMP" \]; then cat "\$LOG_TMP" >&2; fi\n'
+        r'\s+rm -f [^\n]+\n'
+        r'\s+rm -f "\$LOG"\n'
+        r'\s+exit 1\nfi', star_sh) is not None,
+        "STAR_arriba_map must print captured diagnostics, clean outputs and "
+        "exit nonzero on failure")
+    need('[ -s "$LOG_TMP" ] ||' in star_sh and
+         re.search(r'\[ -s "\$LOG_TMP" \].*exit 1', star_sh) is not None,
+         "STAR_arriba_map must fail closed when the captured log is empty")
+    need('PUB_TMP=$(mktemp "$OUT_DIR/.{pair_id}_star.log.XXXXXX")' in star_sh and
+         'cp "$LOG_TMP" "$PUB_TMP"' in star_sh and
+         'mv -f "$PUB_TMP" "$LOG"' in star_sh,
+         "STAR_arriba_map must atomically publish the non-empty captured log")
+    need(re.search(r'\[ -s "\$LOG" \].*exit 1', star_sh) is not None,
+         "STAR_arriba_map must validate the published log is non-empty")
     vn = rules.get("vcf_norm_vardict", {})
     need(staged_fai in vn.get("block", "") and "samtools faidx" not in vn.get("shell", ""),
          "vcf_norm_vardict must read staged .fai without lazy faidx")

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Executed shell tests for shared reference/target-BED staging and MuSE."""
+import copy
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -14,6 +16,7 @@ import pysam
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "test"))
+import check_static  # noqa: E402
 import rule_harness  # noqa: E402
 
 REF_REL = "results/ref/reference"
@@ -152,11 +155,27 @@ log = os.environ.get("STUB_ARGS")
 if log:
     with open(log, "a") as fh:
         fh.write(json.dumps({"tool": tool, "args": args, "callRegions": call_regions}) + "\n")
+if os.environ.get("STUB_FAIL") == "1" or os.environ.get("STUB_CONFIG_FAIL") == "1":
+    sys.stdout.write("config-tool stdout diagnostic: %s\n" % tool)
+    sys.stderr.write("config tool forced failure: %s\n" % tool)
+    sys.exit(1)
 os.makedirs(run_dir, exist_ok=True)
+silent = os.environ.get("STUB_SILENT") == "1"
+if silent:
+    wf_script = "#!/usr/bin/env bash\nexit 0\n"
+elif os.environ.get("STUB_RUNWORKFLOW_FAIL") == "1":
+    wf_script = ("#!/usr/bin/env bash\n"
+                 "echo \"runWorkflow stdout diagnostic\"\n"
+                 "echo \"runWorkflow forced failure\" >&2\n"
+                 "exit 1\n")
+else:
+    wf_script = "#!/usr/bin/env bash\necho \"stub runWorkflow ok\"\nexit 0\n"
 wf = os.path.join(run_dir, "runWorkflow.py")
 with open(wf, "w") as fh:
-    fh.write("#!/usr/bin/env bash\nexit 0\n")
+    fh.write(wf_script)
 os.chmod(wf, 0o755)
+if not silent:
+    print("stub %s configured" % tool)
 base = os.path.join(run_dir, "results", "variants")
 os.makedirs(base, exist_ok=True)
 if tool == "configManta.py":
@@ -295,7 +314,13 @@ class ReferenceIndexTests(unittest.TestCase):
                     sq = {c["SN"] for c in bf.header.to_dict().get("SQ", [])}
                 self.assertIn("chrX", sq, "patch_bam_contigs must add staged ref contigs")
                 self.assertEqual(snapshot_dir(self.ref_dir), self.ref_snap)
-                self.assertIn(ref_staged, bwa_log.read_text())
+                log_text = bwa_log.read_text()
+                self.assertIn(ref_staged, log_text)
+                bwa_line = log_text.strip().splitlines()[-1].split()
+                self.assertIn("-M", bwa_line)
+                self.assertIn("-R", bwa_line,
+                              "bwa mem must pass the read group with a separate -R token")
+                self.assertNotIn("-MR", bwa_line)
                 # Failure injection removes stale output and preserves input ref.
                 out_bam.write_bytes(b"stale-bam")
                 proc_fail = rule_harness.run_shell(
@@ -470,6 +495,12 @@ class TargetBedAndStrelkaTests(unittest.TestCase):
                 self.assertEqual(entries[-1]["callRegions"], str(self.gz))
                 self.assertIn(str(ref), entries[-1]["args"])
                 self.assertNotIn(str(self.bed), " ".join(entries[-1]["args"]))
+                log_idx = int(re.search(r"LOG=\{output\[(\d+)\]\}", shell_src).group(1))
+                log_path = Path(outs[log_idx])
+                self.assertTrue(log_path.exists(), log_path)
+                log_text = log_path.read_text()
+                self.assertIn("stub runWorkflow ok", log_text)
+                self.assertIn("configured", log_text)
         # Concurrent pairs consume the same read-only staged files safely.
         config = {"output_dir": str(self.out), "genome_version": self.genome,
                   "run_type": "wes"}
@@ -502,6 +533,194 @@ class TargetBedAndStrelkaTests(unittest.TestCase):
         self.assertEqual({"target.bed.gz": self.gz.read_bytes(),
                           "target.bed.gz.tbi": self.tbi.read_bytes()}, staged_snap)
         self.assertEqual(snapshot_dir(self.bed_dir), self.bed_snap)
+
+
+MANTA_STRELKA_RULES = [
+    ("call_config_strelka", "wes", "configManta.py"),
+    ("call_strelka_manta_germline", "wes", "configureStrelkaGermlineWorkflow.py"),
+    ("call_strelka_somatic_manta", "wes", "configureStrelkaSomaticWorkflow.py"),
+    ("unpaired_call_config_strelka", "wes", "configManta.py"),
+    ("unpaired_call_strelka_manta", "wes", "configureStrelkaGermlineWorkflow.py"),
+    ("unpaired_call_config_strelka_rna", "rna", "configManta.py"),
+    ("unpaired_call_strelka_manta_rna", "rna", "configureStrelkaGermlineWorkflow.py"),
+    ("call_config_strelka_wgs", "wgs", "configManta.py"),
+    ("call_strelka_manta_wgs", "wgs", "configureStrelkaGermlineWorkflow.py"),
+    ("call_strelka_somatic_manta_wgs", "wgs", "configureStrelkaSomaticWorkflow.py"),
+]
+
+
+class MantaStrelkaFailClosedTests(unittest.TestCase):
+    """Executed fail-closed coverage for every Manta/Strelka config rule:
+    real log capture (both stages), tool failure injection, runWorkflow
+    failure propagation, silent-success empty-log rejection, stale cleanup,
+    and mutations reverting the guards."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="clindet-logfc-"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+        self.stub = self.tmp / "stub"
+        self.stub.mkdir()
+        for tool in ("configManta.py", "configureStrelkaGermlineWorkflow.py",
+                     "configureStrelkaSomaticWorkflow.py"):
+            rule_harness.write_stub(self.stub, tool, STUB_CONFIG_TOOL)
+        self.out = self.tmp / "out"
+        self.out.mkdir()
+        self.genome = "hg38_chr21"
+        self.rules = rule_harness.rule_map()
+        self.tum = self.tmp / "T.bam"
+        self.tum.write_bytes(b"bam")
+        self.nc = self.tmp / "NC.bam"
+        self.nc.write_bytes(b"bam")
+        self.ref = self.tmp / "ref.fa"
+        self.ref.write_text(">chr21\nACGT\n")
+        self.indel = self.tmp / "indels.vcf.gz"
+        self.indel.write_bytes(b"indels")
+        self.gz = self.tmp / "target.bed.gz"
+        self.gz.write_bytes(b"bedgz")
+        self.tbi = self.tmp / "target.bed.gz.tbi"
+        self.tbi.write_bytes(b"bedtbi")
+
+    def _render(self, rule_name, run_type, shell_src=None):
+        src = shell_src if shell_src is not None else self.rules[rule_name]["shell"]
+        max_idx = max([int(n) for n in re.findall(r"\{output\[(\d+)\]\}", src)]
+                      or [0])
+        rule_dir = Path(tempfile.mkdtemp(prefix="case-%s-" % rule_name,
+                                         dir=str(self.tmp)))
+        outputs = [str(rule_dir / ("out%d" % i)) for i in range(max_idx + 1)]
+        log_idx = int(re.search(r"LOG=\{output\[(\d+)\]\}", src).group(1))
+        log_path = Path(outputs[log_idx])
+        config = {"output_dir": str(self.out), "genome_version": self.genome,
+                  "run_type": run_type}
+        inputs = {"Tum": str(self.tum), "NC": str(self.nc), "ref": str(self.ref),
+                  "indelcd": str(self.indel), "regions_gz": str(self.gz),
+                  "regions_tbi": str(self.tbi)}
+        rules = self.rules
+        if shell_src is not None:
+            rules = copy.deepcopy(self.rules)
+            rules[rule_name]["shell"] = shell_src
+        shell, _ = rule_harness.render_rule(
+            rules, rule_name, config=config, pair_id="mini",
+            inputs=inputs, outputs=outputs)
+        m = re.search(r"(?m)^rm -rf (\S+)$", shell)
+        self.assertIsNotNone(m, "rule %s lacks runDir cleanup" % rule_name)
+        return shell, outputs, log_path, Path(m.group(1))
+
+    def _run(self, rule_name, run_type, env=None, shell_src=None):
+        shell, outputs, log_path, run_dir = self._render(
+            rule_name, run_type, shell_src)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text("stale-failed-log\n")
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "stale.marker").write_text("stale\n")
+        (run_dir / "runWorkflow.py").write_text("stale\n")
+        proc = rule_harness.run_shell(shell, cwd=ROOT, stub_bin=self.stub,
+                                      extra_env=env)
+        return proc, outputs, log_path, run_dir
+
+    def _masked_shell(self, rule_name):
+        src = self.rules[rule_name]["shell"]
+        m = re.search(
+            r'(?ms)^if ! \{(?P<cmd>[^\n]+)\} >"\$LOG" 2>&1; then\n.*?^fi$',
+            src)
+        self.assertIsNotNone(m, rule_name)
+        cmd = m.group("cmd").strip().rstrip(";")
+        return (src[:m.start()] + "{ " + cmd + '; } >"$LOG" 2>&1 || true' +
+                src[m.end():])
+
+    def test_success_captures_real_config_and_runworkflow_logs(self):
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            with self.subTest(rule=rule_name):
+                args_log = self.tmp / ("args-%s.jsonl" % rule_name)
+                proc, outputs, log_path, run_dir = self._run(
+                    rule_name, rtype, {"STUB_ARGS": str(args_log)})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(log_path.exists() and
+                                log_path.stat().st_size > 0)
+                log_text = log_path.read_text()
+                self.assertNotIn("stale-failed-log", log_text)
+                self.assertIn("stub %s configured" % tool, log_text)
+                self.assertIn("stub runWorkflow ok", log_text)
+                self.assertFalse((run_dir / "stale.marker").exists())
+                entries = [json.loads(x) for x in
+                           args_log.read_text().splitlines()]
+                self.assertTrue(entries)
+                self.assertEqual(entries[-1]["tool"], tool)
+                self.assertTrue(
+                    Path(entries[-1]["args"][
+                        entries[-1]["args"].index("--runDir") + 1]).is_dir())
+
+    def test_tool_and_runworkflow_failures_fail_closed_all_rules(self):
+        cases = [
+            ("config", {"STUB_FAIL": "1"},
+             "config-tool stdout diagnostic",
+             "config tool forced failure"),
+            ("runWorkflow", {"STUB_RUNWORKFLOW_FAIL": "1"},
+             "runWorkflow stdout diagnostic", "runWorkflow forced failure"),
+        ]
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            for phase, env, stdout_marker, stderr_marker in cases:
+                with self.subTest(rule=rule_name, phase=phase):
+                    proc, outputs, log_path, run_dir = self._run(
+                        rule_name, rtype, env)
+                    self.assertNotEqual(proc.returncode, 0,
+                                        "%s %s failure was masked" % (
+                                            rule_name, phase))
+                    self.assertIn("%s: %s" % (stdout_marker, tool)
+                                  if phase == "config" else stdout_marker,
+                                  proc.stderr)
+                    self.assertIn("%s: %s" % (stderr_marker, tool)
+                                  if phase == "config" else stderr_marker,
+                                  proc.stderr)
+                    self.assertFalse(log_path.exists(),
+                                     "failed log must be removed")
+                    self.assertFalse((run_dir / "stale.marker").exists())
+
+    def test_silent_success_fails_closed_on_empty_log_all_rules(self):
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            with self.subTest(rule=rule_name):
+                proc, outputs, log_path, run_dir = self._run(
+                    rule_name, rtype, {"STUB_SILENT": "1"})
+                self.assertNotEqual(proc.returncode, 0,
+                                    "silent success published empty log")
+                self.assertIn("produced no log output", proc.stderr)
+                self.assertFalse(log_path.exists(),
+                                 "empty failed log must be removed")
+                self.assertFalse((run_dir / "stale.marker").exists())
+
+    def test_reverted_fail_closed_guards_are_rejected_and_masked(self):
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            with self.subTest(rule=rule_name, mutation="masked_failure"):
+                masked = self._masked_shell(rule_name)
+                rules = copy.deepcopy(self.rules)
+                rules[rule_name]["shell"] = masked
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    e.startswith(rule_name) for e in errs), errs)
+                proc, outputs, log_path, run_dir = self._run(
+                    rule_name, rtype, {"STUB_FAIL": "1"}, shell_src=masked)
+                self.assertEqual(
+                    proc.returncode, 0,
+                    "masked mutant should hide the tool failure")
+                self.assertTrue(log_path.exists(),
+                                "masked mutant leaves the failed log behind")
+            with self.subTest(rule=rule_name, mutation="empty_log_guard"):
+                src = self.rules[rule_name]["shell"]
+                line = re.search(r'(?m)^\[ -s "\$LOG" \] \|\| .*$', src)
+                self.assertIsNotNone(line, rule_name)
+                unguarded = src.replace(line.group(0), "")
+                rules = copy.deepcopy(self.rules)
+                rules[rule_name]["shell"] = unguarded
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    e.startswith(rule_name) for e in errs), errs)
+                proc, outputs, log_path, run_dir = self._run(
+                    rule_name, rtype, {"STUB_SILENT": "1"},
+                    shell_src=unguarded)
+                self.assertEqual(
+                    proc.returncode, 0,
+                    "unguarded mutant should accept silent success")
+                self.assertTrue(log_path.exists(),
+                                "unguarded mutant leaves the empty log behind")
 
 
 class MuseRuleTests(unittest.TestCase):

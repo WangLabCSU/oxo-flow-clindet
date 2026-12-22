@@ -3,7 +3,7 @@
 # (zyllifeworld/clindet workflow/RNA). Usage: ./test/run_rna.sh
 #        OXO=/path/to/oxo-flow ./test/run_rna.sh
 #
-# Requires an oxo-flow binary (>= 0.16.0) on PATH, or OXO=/path/to/oxo-flow.
+# Requires an oxo-flow binary (>= 0.38.0) on PATH, or OXO=/path/to/oxo-flow.
 # Executed RNA shell/behavior tests live in test/test_rna_rules.py,
 # test/test_optional_rna.py and test/test_audit_g1.py (run by test/run.sh).
 set -euo pipefail

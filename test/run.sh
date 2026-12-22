@@ -6,8 +6,8 @@
 # Usage: ./test/run.sh            (uses ./main.oxoflow)
 #        OXO=/path/to/oxo-flow ./test/run.sh
 #
-# Requires an oxo-flow binary (>= 0.16.0) on PATH, or OXO=/path/to/oxo-flow.
-# CI installs oxo-flow v0.16.0; the static/executed suite below still runs
+# Requires an oxo-flow binary (>= 0.38.0) on PATH, or OXO=/path/to/oxo-flow.
+# CI installs oxo-flow v0.38.0; the static/executed suite below still runs
 # offline, but validate/lint/dry-run and test/test_audit_g1.py plan checks
 # need the engine.
 set -euo pipefail
@@ -55,8 +55,8 @@ for ARGS in "" "--arg run_type=wgs" "--arg run_type=rna"; do
   LABEL=${ARGS:-default-wes}
   echo "==> [$LABEL] dry-run"
   "$OXO" dry-run main.oxoflow $ARGS > "$TMP_ROOT/dryrun-$i.txt" 2>&1
-  # v0.16.0 prints "DAG: (dry-run) N rules would execute";
-  # post-v0.20.0 main prints "Plan: would run: N | skip: M | completed: K".
+  # Current engines print "Plan: would run: N | skip: M | completed: K"
+  # (older 0.16 printed "DAG: (dry-run) N rules would execute").
   grep -qE "would (execute|run:)" "$TMP_ROOT/dryrun-$i.txt"
 done
 

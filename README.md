@@ -22,14 +22,15 @@ mutation flagging → cancer case report (Rmd/knitr) and MultiQC.
 
 ### 1. Install oxo-flow
 
-Requires **oxo-flow ≥ 0.16.0** — the first release with the
-wildcard-scoped `when` predicates + per-instance pair binding this
-single-entry form needs (Traitome/oxo-flow PR #187). Release binary
+Requires **oxo-flow ≥ 0.38.0** (the tested/pinned release; the merged
+single-entry form with wildcard-scoped `when` predicates + per-instance pair
+binding landed in 0.16.0, Traitome/oxo-flow PR #187). Release binary
 (recommended):
 
 ```bash
 curl -fL -o oxo-flow.tar.gz \
-  https://github.com/Traitome/oxo-flow/releases/latest/download/oxo-flow-latest-x86_64-unknown-linux-gnu.tar.gz
+  https://github.com/Traitome/oxo-flow/releases/download/v0.38.0/oxo-flow-v0.38.0-x86_64-unknown-linux-gnu.tar.gz
+echo "a8896481d03e1145925c1c3b58676ca8a3015d6ee657ff661d0b9ce9180cd84e  oxo-flow.tar.gz" | sha256sum -c -
 tar xzf oxo-flow.tar.gz
 sudo mv oxo-flow /usr/local/bin/
 ```
@@ -320,7 +321,7 @@ does not ship non-human references.
 |---|---|---|---|
 | fastp (T/N) | `fastp_tumor_sample` / `fastp_normal_sample` | fastp | identical flags (`-w 8 -Q -c -L`); inputs are per-pair `{tumor_r1}`/`{tumor_r2}` and `{normal_r1}`/`{normal_r2}` from `samplesheet.csv` |
 | bam flagstat (T/N) | `bam_flagstat_tumor` / `bam_flagstat_normal` | samtools | identical command |
-| map_reads (T/N) | `map_reads_tumor` / `map_reads_normal` | bwa 0.7.19, samtools | `bwa mem -MR` + `fixmate` + `sort`; consumes `reference_index` + `reference_bwa_index` staged under output_dir |
+| map_reads (T/N) | `map_reads_tumor` / `map_reads_normal` | bwa 0.7.19, samtools | `bwa mem -M -R` + `fixmate` + `sort`; consumes `reference_index` + `reference_bwa_index` staged under output_dir |
 | mark_duplicates (T/N) | `mark_duplicates_tumor` / `mark_duplicates_normal` | gatk4 4.6.2.0 (envs/gatk4.yaml) | `MarkDuplicates --CREATE_INDEX true`, `VALIDATION_STRINGENCY SILENT` |
 | recal_link (T/N) | `recal_link_tumor` / `recal_link_normal` | ln -s | `when = "!config.recal_bqsr"` (upstream mini-test default `recal_BQSR: False`) |
 | recalibrate_base_qualities (T/N) | `recalibrate_base_qualities_tumor` / `recalibrate_base_qualities_normal` | gatk4 4.6.2.0 (envs/gatk4.yaml) | `BaseRecalibrator --use-original-qualities`, known-sites = upstream varanno KNOWN_SITES1/2; `when = "config.recal_bqsr"` |
@@ -452,13 +453,13 @@ header-only Strelka merges) are separate and documented above.
 # Test
 
 ```bash
-# Requires oxo-flow >= 0.16.0 on PATH, or OXO=/path/to/oxo-flow.
+# Requires oxo-flow >= 0.38.0 on PATH, or OXO=/path/to/oxo-flow.
 bash test/run.sh      # DNA: static checks + executed offline regression suites + validate/lint/dry-run
 bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage dry-runs
 ```
 
 `test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
-`PATH` (CI installs v0.16.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
+`PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
 (offline static assertions: metadata scope matches the 195 rule names,
 per-rule Java scratch dirs, strict shell guards/validations,
@@ -483,15 +484,19 @@ boundaries:
   success, rerun/stale outputs and plot fallback/real paths.
 - `test/test_shared_rules.py` — fresh-reference index staging (no writes beside
   inputs), staged BWA index + mapping/patch, staged `.fai` VarDict norm, target
-  BED index once + all seven Manta/Strelka WES/WGS/RNA consumer branches
-  read-only (including concurrent pairs), and MuSE WES target filtering/WGS
+  BED index once + read-only target use across concurrent pairs, executed
+  success/failure/runWorkflow-failure/silent-empty-log/masking-mutation checks
+  for all 10 Manta/Strelka config rules, and MuSE WES target filtering/WGS
   no-filter branches.
 - `test/test_rna_rules.py` — one-time STAR index, per-pair STAR mapping with
-  all-contig SJ output, concurrent read-only index use, and TRUST4 setup/pair
-  rules (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
+  all-contig SJ output, `STAR_arriba_map` real STAR/samtools log capture
+  (scratch temp, atomic non-empty publish, failure and silent-empty-log
+  branches), concurrent read-only index use, and TRUST4 setup/pair rules
+  (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
   branches, no pair git).
 - `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
-  CaVEMan `CM_call`/`CM_flag` staged `.fai` and stale cleanup; `SV_delly`,
+  CaVEMan `CM_call`/`CM_flag` staged `.fai`, stale cleanup and empty-log
+  fail-closed branch; `SV_delly`,
   `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
   stub and breakpoint-base assertions), `SV_svaba`; WGS callers
   (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,
@@ -525,8 +530,8 @@ boundaries:
   no ranges/unpinned entries, immutable git pins where present; compares
   against the recorded solve closure `test/env_pin_snapshot.json`.
 
-These suites require `pysam`, `Rscript`, and an oxo-flow binary (>= 0.16.0 on
-PATH or `OXO=...`); CI installs `r-base-core`, `pysam`, and oxo-flow v0.16.0.
+These suites require `pysam`, `Rscript`, and an oxo-flow binary (>= 0.38.0 on
+PATH or `OXO=...`); CI installs `r-base-core`, `pysam`, and oxo-flow v0.38.0.
 The R suite stubs only external package functions at the tool boundary — no
 heavy bioconda env is installed in CI. `test/test_audit_g1.py` also includes a
 real-package flag-mutation check when data.table/GenomicRanges are installed

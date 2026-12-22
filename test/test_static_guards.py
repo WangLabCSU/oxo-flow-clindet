@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutation tests proving each audit static guard fails on regression."""
 import copy
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,6 +26,137 @@ class StaticGuardMutationTests(unittest.TestCase):
     def test_lazy_bwa_index_is_caught(self):
         self.rules["map_reads_tumor"]["shell"] += "\nbwa index {config.reference}\n"
         self.assert_caught("map_reads_tumor lazily runs bwa index")
+
+    def test_placeholder_tool_log_is_caught(self):
+        log_rules = check_static.CONFIG_DIR_RULES | {"CM_call",
+                                                      "STAR_arriba_map"}
+        for name in sorted(log_rules):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = "set -euo pipefail\ntouch {output[0]}\n"
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s still creates a placeholder tool log output" % name) in e
+                    for e in errs), errs)
+        # Removing the non-empty log validation must also be caught for every
+        # Manta/Strelka config rule and CM_call.
+        for name in sorted(check_static.CONFIG_DIR_RULES | {"CM_call"}):
+            with self.subTest(rule=name, mutation="non-empty-check"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    '[ -s "$LOG" ]', "true")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must capture real tool output" % name) in e
+                    for e in errs), errs)
+
+    def test_any_rule_touch_output_placeholder_is_caught(self):
+        # The all-rules sweep rejects touch outputs outside the aggregator
+        # .done markers and CM_cnv's documented empty CNV beds (e.g. RNA rules).
+        for name in ("STAR_mut_map", "fastp_trim", "STAR_arriba_map"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = "set -euo pipefail\ntouch {output[0]}\n"
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s creates an empty placeholder output via touch" % name) in e or
+                    ("%s still creates a placeholder tool log output" % name) in e
+                    for e in errs), errs)
+
+    def test_manta_masked_failure_mutation_is_caught(self):
+        for name in sorted(check_static.CONFIG_DIR_RULES):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                m = re.search(
+                    r'(?ms)^if ! \{(?P<cmd>[^\n]+)\} >"\$LOG" 2>&1; then\n'
+                    r'.*?^fi$', src)
+                self.assertIsNotNone(m, name)
+                cmd = m.group("cmd").strip().rstrip(";")
+                masked = (src[:m.start()] + "{ " + cmd +
+                          '; } >"$LOG" 2>&1 || true' + src[m.end():])
+                rules[name]["shell"] = masked
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must wrap config+runWorkflow" % name) in e or
+                    ("%s must not mask tool failures" % name) in e
+                    for e in errs), errs)
+
+    def test_manta_empty_log_and_cleanup_mutations_are_caught(self):
+        for name in sorted(check_static.CONFIG_DIR_RULES):
+            with self.subTest(rule=name, mutation="empty-log-guard"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                line = re.search(r'(?m)^\[ -s "\$LOG" \] \|\| .*$', src)
+                self.assertIsNotNone(line, name)
+                rules[name]["shell"] = src.replace(line.group(0), "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must fail closed when the captured log is empty" % name)
+                    in e for e in errs), errs)
+            with self.subTest(rule=name, mutation="failure-cleanup"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                self.assertIn('    rm -f "$LOG"\n', src)
+                rules[name]["shell"] = src.replace(
+                    '    rm -f "$LOG"\n', "    :\n", 1)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must wrap config+runWorkflow" % name) in e or
+                    ("%s must clear stale/failed/empty logs" % name) in e
+                    for e in errs), errs)
+
+    def test_cm_call_fail_closed_mutations_are_caught(self):
+        rules = copy.deepcopy(check_static.parse_rules())
+        src = rules["CM_call"]["shell"]
+        m = re.search(
+            r'(?ms)^if ! caveman\.pl (?P<cmd>[^\n]+) >"\$LOG" 2>&1; then\n'
+            r'.*?^fi$', src)
+        self.assertIsNotNone(m)
+        masked = (src[:m.start()] + "caveman.pl " + m.group("cmd").strip() +
+                  ' >"$LOG" 2>&1 || true' + src[m.end():])
+        rules["CM_call"]["shell"] = masked
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "CM_call must wrap caveman.pl" in e or
+            "CM_call must not mask tool failures" in e for e in errs), errs)
+
+    def test_star_arriba_map_log_guard_mutations_are_caught(self):
+        base = copy.deepcopy(check_static.parse_rules())
+        star = base["STAR_arriba_map"]["shell"]
+
+        def mutate(needle, replacement, expected):
+            rules = copy.deepcopy(base)
+            self.assertIn(needle, rules["STAR_arriba_map"]["shell"])
+            rules["STAR_arriba_map"]["shell"] = star.replace(
+                needle, replacement)
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(expected in e for e in errs), errs)
+
+        mutate('>"$LOG_TMP" 2>&1', '>/dev/null 2>&1',
+               "STAR_arriba_map must run its tools in a fail-closed")
+        mutate('[ -s "$LOG_TMP" ] ||', "true ||",
+               "STAR_arriba_map must fail closed when the captured log is empty")
+        mutate('mv -f "$PUB_TMP" "$LOG"', ":",
+               "STAR_arriba_map must atomically publish")
+        mutate('if [ -s "$LOG_TMP" ]; then cat "$LOG_TMP" >&2; fi', ":",
+               "STAR_arriba_map must print captured diagnostics")
+        mutate('[ -s "$LOG" ] ||', "true ||",
+               "STAR_arriba_map must validate the published log is non-empty")
+        rules = copy.deepcopy(base)
+        rules["STAR_arriba_map"]["shell"] = star + "\ntrue || true\n"
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "STAR_arriba_map must not mask tool failures" in e for e in errs), errs)
+
+    def test_bundled_bwa_mr_flag_is_caught(self):
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["map_reads_tumor"]["shell"] = rules["map_reads_tumor"]["shell"].replace(
+            "-M -R", "-MR")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "map_reads_tumor must pass bwa -M and -R as separate flags" in e
+            for e in errs), errs)
 
     def test_inline_target_bed_rewrite_is_caught(self):
         self.rules["call_config_strelka"]["shell"] = (
