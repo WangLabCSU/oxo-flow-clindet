@@ -742,7 +742,7 @@ def main():
           "metadata description should state the default WES gating boundary")
     check("WGS" in desc and "RNA" in desc and "draft" in desc,
           "metadata description should qualify WGS and draft RNA coverage")
-    check("bench" not in desc.lower() and "tx-ubuntu" not in desc.lower(),
+    check("bench" not in desc.lower() and "legacy host" not in desc.lower(),
           "metadata description should not contain host/bench jargon")
 
     # ---- Java temp scratch (no shared /tmp) ------------------------------
