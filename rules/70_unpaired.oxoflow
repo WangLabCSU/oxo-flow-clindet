@@ -68,7 +68,7 @@ input = {
     bwt = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.bwt"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/unpaired/{pair_id}-T.sorted.bam" ]
-# threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
+# threads clamped from 30 to 24 for the 24-thread budget (see map_reads_tumor)
 resources = { threads = 24 }
 description = "bwa mem -M -R + fixmate + sort, unpaired path (upstream map_reads with sample_type=unpaired; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail

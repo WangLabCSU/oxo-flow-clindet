@@ -21,15 +21,14 @@
 # curl/libcurl build on the zlib 1.2.x ABI vcftools 0.1.16 requires). The
 # post-deploy script uses -include libgen.h for split.c under GCC 12+ and
 # puts -Isrc ahead of linasm's installed headers. linasm 1.13 ships a 32-bit
-# x86 build/fasm: the host must be x86_64 with 32-bit ELF support (true on
-# the bench login node; /lib/ld-linux.so.2).
+# x86 build/fasm: the host must be x86_64 with 32-bit ELF support
+# (/lib/ld-linux.so.2).
 name: caveman
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  # G1 audit remediation (2026-12-20): full linux-64 conda closure
-  # pinned to exact channel::name=version=build from a conda dry-run
+  # Pinned to exact channel::name=version=build from a conda dry-run
   # solve over the declared channels; direct dependencies first.
   # Original dependency notes:
   # era pins matching the wrapper image's build recipe (bioconda

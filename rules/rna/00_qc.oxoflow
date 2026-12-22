@@ -41,7 +41,7 @@
 #   vep_species, ncbi_build, vep_cache_ready, pair_ids.
 #
 # Env specs exist in envs/ (rsem, hmftools, arriba, clindet, clindet_vep, ...);
-# the RNA tree remains a draft and is not part of the default bench run.
+# the RNA tree remains a draft and is not part of the default WES run.
 # ============================================================================
 
 [workflow]

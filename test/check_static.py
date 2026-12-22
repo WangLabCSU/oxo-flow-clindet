@@ -739,9 +739,11 @@ def main():
 
     desc = meta.get("description", "")
     check("skip_caveman=true" in desc and "vep_cache_ready=false" in desc,
-          "metadata description should state the bench gating boundary")
-    check("legacy tx-ubuntu" in desc,
-          "metadata description should qualify legacy WGS/RNA evidence")
+          "metadata description should state the default WES gating boundary")
+    check("WGS" in desc and "RNA" in desc and "draft" in desc,
+          "metadata description should qualify WGS and draft RNA coverage")
+    check("bench" not in desc.lower() and "tx-ubuntu" not in desc.lower(),
+          "metadata description should not contain host/bench jargon")
 
     # ---- Java temp scratch (no shared /tmp) ------------------------------
     main_text = (ROOT / "main.oxoflow").read_text()

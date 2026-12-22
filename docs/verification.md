@@ -1,0 +1,40 @@
+# Verification notes
+
+Historical verification records and scope notes for oxo-flow-clindet.
+See the README for user instructions and current verified scope.
+
+## Prior default-WES fixture run
+
+An earlier default WES pass on the mini fixture reported 67 paired +
+tumor-only rules succeeded (exit 0, 2026-12-15, engine 0.35.1) with
+`--arg skip_caveman=true` and `vep_cache_ready=false`, covering the default
+WES callers, normalization, VCF merge and MultiQC. It did not cover the
+CaVEMan branch, the VEP/MAF/case-report tail, opt-in BQSR/CNV, or the
+WGS/RNA trees.
+
+## Later port changes
+
+Subsequent changes added shared reference staging rules (`reference_index`,
+`reference_bwa_index`, `target_bed_index`, `known_sites_index`),
+`STAR_index`/`TRUST4_setup`, per-pair read columns, optional RNA stage
+gates, WGS whole-genome intervals, single-instance pair aggregations, and
+exact full-closure conda environment pins. After those changes, a fresh
+full end-to-end run requires rebuilding the changed env hashes; the current
+CI validates the workflows and executes the offline static/rule-shell
+suites described in the README Test section.
+
+## Earlier branch notes
+
+The opt-in BQSR/CNV, WGS and RNA trees were exercised on earlier
+development hosts at different times; only the offline executed suites and
+dry-runs listed in the README are part of the current CI gate. Where a
+branch has not been re-run end-to-end with the latest pins, it is labelled
+accordingly in the README verified-scope table.
+
+## Mini-fixture degeneracy
+
+CNV tools fail closed on real errors and only take the documented fallback
+when `cnv_fixture_fallback = true` and the error matches a known fixture
+signature, writing an explicit `*.fixture_fallback` provenance note (and
+ExomeDepth `*.zero_calls` for legitimate zero-call results). Real-data
+runs take the verbatim upstream path.

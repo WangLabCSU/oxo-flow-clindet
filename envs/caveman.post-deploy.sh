@@ -10,15 +10,14 @@
 # the pinned compilers/toolchain (GCC 14.2.0, make 4.3, binutils 2.43,
 # coreutils/sed/tar), Perl runtime deps, htslib/bedtools/vcftools and curl.
 # linasm 1.13 ships a 32-bit x86 build/fasm, so the host must be x86_64 with
-# 32-bit ELF support (/lib/ld-linux.so.2 on the bench login node).
+# 32-bit ELF support (/lib/ld-linux.so.2).
 #
 # Usage: envs/caveman.post-deploy.sh [PREFIX]
 #   PREFIX defaults to $CONDA_PREFIX. Set CAVEMAN_FORCE=1 to rebuild over an
 #   existing install. Set CAVEMAN_SRC_CACHE=<dir> to pre-stage the 11 pinned
 #   source archives (all SHA-256 verified) for air-gapped/slow-egress hosts.
 #   This script is NOT run by oxo-flow's conda backend; run it once after
-#   creating the hashed env (the benchmark env-prebuild has no post-deploy
-#   hook).
+#   creating the hashed env.
 set -euo pipefail
 
 PREFIX=${1:-${CONDA_PREFIX:-}}

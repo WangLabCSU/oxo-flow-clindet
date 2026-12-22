@@ -243,7 +243,7 @@ svaba run -t {input.Tum} -n {input.NC} -p {threads} -D {input.dbsnp_indel} -a {c
 conda = "envs/svaba.yaml"
 
 # ------------------------------------------------- SV annotation ----
-# sansa-annotation + svanno (issue #7): upstream gates these on the sansa
+# sansa-annotation + svanno: upstream gates these on the sansa
 # software config being present (softwares.sansa[<genome_version>]) — absent
 # in the upstream repo itself, so the rules are dead code there. The port
 # expresses the same gate as config-key presence: empty sansa_db/sansa_g

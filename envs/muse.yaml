@@ -5,8 +5,7 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  # G1 audit remediation (2026-12-20): full linux-64 conda closure
-  # pinned to exact channel::name=version=build from a conda dry-run
+  # Pinned to exact channel::name=version=build from a conda dry-run
   # solve over the declared channels; direct dependencies first.
   # Direct dependencies (exact builds)
   - bioconda::muse=2.1.2=h3b3e331_3

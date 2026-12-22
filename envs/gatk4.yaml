@@ -7,8 +7,7 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  # G1 audit remediation (2026-12-20): full linux-64 conda closure
-  # pinned to exact channel::name=version=build from a conda dry-run
+  # Pinned to exact channel::name=version=build from a conda dry-run
   # solve over the declared channels; direct dependencies first.
   # Direct dependencies (exact builds)
   - bioconda::gatk4=4.6.2.0=py310hdfd78af_1
