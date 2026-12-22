@@ -1,8 +1,8 @@
 # Excluded upstream rule names by file
 
 These upstream rule names are inside the excluded families documented in
-the README's **Not ported** section; a few have renamed or same-name
-ported counterparts (see the README Fidelity table).
+[not_ported.md](not_ported.md); a few have renamed or same-name ported
+counterparts (see [fidelity.md](fidelity.md)).
 
 ## By upstream file
 

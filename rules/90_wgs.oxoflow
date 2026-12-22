@@ -67,7 +67,7 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/stats/paired/wgs_metrics/{pair_id}-T-fragment-length.pdf"
 ]
 resources = { memory = "1G" }
-description = "picard CollectInsertSizeMetrics tumor (upstream WGS picard_flength_wgs; -H is REQUIRED and needs R — envs/gatk4.yaml has no R, so the port runs the bioconda picard from envs/clindet.yaml which bundles R; live-verified)"
+description = "picard CollectInsertSizeMetrics tumor (upstream WGS picard_flength_wgs; -H is REQUIRED and needs R — envs/gatk4.yaml has no R, so the port runs the bioconda picard from envs/clindet.yaml which bundles R)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_tumor.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -90,7 +90,7 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/stats/paired/wgs_metrics/{pair_id}-NC-fragment-length.pdf"
 ]
 resources = { memory = "1G" }
-description = "picard CollectInsertSizeMetrics normal (upstream WGS picard_flength_wgs; -H via the R-bundled bioconda picard, live-verified)"
+description = "picard CollectInsertSizeMetrics normal (upstream WGS picard_flength_wgs; -H via the R-bundled bioconda picard)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/picard_flength_wgs_normal.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -115,7 +115,7 @@ resources = { threads = 4 }
 # Upstream runs `delly sr` inside its custom dellytools/delly container
 # (resources/containers/delly_v2.3.1.sif); the port uses conda
 # envs/delly.yaml (bioconda delly 1.7.2, h4d20210_0), whose CLI renamed the
-# `sr` subcommand to `call` (live: "Unrecognized command sr"). Flags are
+# `sr` subcommand to `call` (observed: "Unrecognized command sr"). Flags are
 # identical — upstream's own SV_delly_germ rule uses `delly call -q ... -s
 # ...` — so this is a one-word translation, same semantics.
 description = "delly call structural variant discovery (upstream WGS SV_delly, sr -> call for bioconda delly 1.7.2 (envs/delly.yaml))"
@@ -176,7 +176,7 @@ input = {
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_germ.vcf" ]
 resources = { threads = 4 }
 # Upstream passes a bare `-n`; in the port's bioconda delly 1.7.2 (envs/delly.yaml) `-n` is
-# --maxreadsep and REQUIRES an argument (live: boost::program_options
+# --maxreadsep and REQUIRES an argument (observed: boost::program_options
 # "the required argument for option '--maxreadsep' is missing").
 # 1000000 is delly's documented default, preserving upstream's intent.
 description = "delly germline call on the normal bam (upstream SV_delly_germ; bare -n -> -n 1000000 for bioconda delly 1.7.2 (envs/delly.yaml))"

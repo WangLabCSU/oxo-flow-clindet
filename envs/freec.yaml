@@ -1,6 +1,6 @@
 # Control-FREEC + sambamba (upstream runs freec inside the custom
 # facets-suite container with sambamba for read extraction; bioconda ships
-# both — the port runs them natively). Pinned to the live-verified host build.
+# both — the port runs them natively). Pinned to a verified linux-64 build.
 name: freec
 channels:
   - conda-forge

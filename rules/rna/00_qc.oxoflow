@@ -1,6 +1,6 @@
 # ============================================================================
-# DRAFT — RNA QC rules (upstream workflow/RNA/rules/qc.smk). NOT yet
-# live-tested. Reviewed against the live-test cycle before finalizing.
+# DRAFT — RNA QC rules (upstream workflow/RNA/rules/qc.smk). Not yet
+# validated end-to-end; see the README verified-scope table.
 #
 # Upstream rule: fastp_trim, single-sample (RNA has no tumor/normal split).
 # The port's {pair_id} wildcard plays upstream's {sample} (RNA samplesheet

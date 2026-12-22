@@ -24,7 +24,10 @@ description = "configManta.py tumor/normal SV + indel candidates (upstream call_
 shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta"
+case "$RUN_DIR" in */results/vcf/paired/*/Manta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 LOG={output[1]}
 rm -f "$LOG"
 if ! { configManta.py --tumorBam {input.Tum} --bam {input.NC} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref} && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
@@ -56,7 +59,10 @@ description = "configureStrelkaGermlineWorkflow on normal (upstream call_strelka
 shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta"
+case "$RUN_DIR" in */results/vcf/paired/*/StrelkaManta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 LOG={output[1]}
 rm -f "$LOG"
 if ! { configureStrelkaGermlineWorkflow.py --bam {input.NC} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta --callRegions {input.regions_gz} && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
@@ -109,7 +115,10 @@ description = "configureStrelkaSomaticWorkflow with Manta candidates (upstream c
 shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta"
+case "$RUN_DIR" in */results/vcf/paired/*/StrelkaSomaticManta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 LOG={output[2]}
 rm -f "$LOG"
 if ! { configureStrelkaSomaticWorkflow.py --tumorBam {input.Tum} --normalBam {input.NC} --indelCandidates {input.indelcd} --referenceFasta {input.ref} --runDir {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta --callRegions {input.regions_gz} && {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then

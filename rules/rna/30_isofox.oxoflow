@@ -1,6 +1,6 @@
 # ============================================================================
 # DRAFT — RNA isofox expression/fusion metrics (upstream workflow/RNA/rules/isofox.smk).
-# NOT yet live-tested. Reviewed against the live-test cycle before finalizing.
+# Not yet validated end-to-end; see the README verified-scope table.
 #
 # Upstream includes this file only when genome_version in ['b37', 'hg38']
 # (human-only; hg38_chr21 is NOT in the list upstream — these rules are
@@ -16,7 +16,8 @@
 #     mini-test) and the sage ref_genome_version (38 for hg38).
 #   - isofox memory: upstream derives mem_mb from the input bam size
 #     (max(1.5x, 300) MB); the port uses a config key (config.isofox_mem_mb,
-#     e.g. 30000 = 30 GB); isofox_call declares memory = "30000M".
+#     e.g. 30000 = 30 GB); isofox_call declares memory = "36000M" to include
+#     ~6 GB JVM metaspace/native-overhead headroom beyond the 30 GB heap.
 # ============================================================================
 
 [workflow]
@@ -64,7 +65,7 @@ output = [
     "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/{pair_id}.isf.fusions.csv",
     "{config.output_dir}/{config.genome_version}/results/summary/isofox/{pair_id}/{pair_id}.isf.gene_data.csv"
 ]
-resources = { threads = 10, memory = "30000M" }
+resources = { threads = 10, memory = "36000M" }
 description = "isofox transcript counts + fusions (upstream isofox_call; needs the hmftools ensembl_data_dir resource tree)"
 shell = """set -euo pipefail
 rm -f {output[0]} {output[1]}

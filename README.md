@@ -33,6 +33,19 @@ mutation flagging → cancer case report (Rmd/knitr) and MultiQC.
 
 ## Installation
 
+### Prerequisites: conda or mamba
+
+Every computational rule runs in a repo-local conda environment declared in
+`envs/*.yaml`; oxo-flow creates and reuses these environments automatically
+and does not bundle a package solver. Install **conda** (e.g. Miniconda) or
+**mamba** and make it available on `PATH` before running the workflow. The
+examples use `conda`; substitute `mamba` if that is your manager.
+
+Without conda/mamba on `PATH`, `oxo-flow env list` reports no conda backend
+and `oxo-flow env check main.oxoflow` fails for every computational rule with
+`conda is not installed or not in PATH`; neither the quick start nor a
+real-data run can start.
+
 ### 1. Install oxo-flow
 
 Requires **oxo-flow ≥ 0.38.0** (the tested/pinned release). The merged
@@ -61,6 +74,9 @@ Run the commands in this README from the repository root.
 
 ### 3. Requirements
 
+- **Environment manager**: conda or mamba on `PATH` (see
+  [Prerequisites](#prerequisites-conda-or-mamba)); the repo-local conda envs
+  in `envs/` are required for every computational rule.
 - **Reference data** (paths in `[config]`, edit `main.oxoflow`): genome FASTA
   with `.dict` (a prebuilt `.fai` is optional — `reference_index` creates one
   under `{output_dir}/{genome_version}/results/ref/reference/` without ever
@@ -78,10 +94,10 @@ Run the commands in this README from the repository root.
   while `vep_cache_ready = false`; set it to `true` once the cache is in
   place to enable them (upstream fails hard without it).
 - **Compute**: up to 24 threads / 10 GB per rule (mapping rules request
-  24 threads; the cancer report 10 GB). The optional RNA isofox stage needs
-  about **30 GB** (`isofox_mem_mb = 30000`, passed as `-Xms`/`-Xmx`);
-  `isofox_call` declares `memory = "30000M"` so a scheduler allocation is
-  sized accordingly.
+  24 threads; the cancer report 10 GB). The optional RNA isofox stage uses
+  a **30 GB** JVM heap (`isofox_mem_mb = 30000`, passed as `-Xms`/`-Xmx`);
+  `isofox_call` declares `memory = "36000M"` so the scheduler allocation
+  also covers JVM metaspace/native overhead.
 - **Scratch**: every GATK/Picard/STAR/mapping/CNV rule creates a per-rule,
   per-sample `mktemp -d "${TMPDIR:-/tmp}/<rule>.<pair_id>.XXXXXX"` scratch
   dir and cleans it via an EXIT trap (Java rules also pass it as
@@ -98,10 +114,11 @@ Run the commands in this README from the repository root.
   real varanno known-sites in a shared reference directory for real-data BQSR.
 - **Default gates**: `run_type = wes`, `skip_caveman = false`,
   `vep_cache_ready = false`, `cnv_enabled = false`, `run_report = true`.
-  A default WES run therefore schedules CaVEMan (which requires the one-time
-  `envs/caveman.post-deploy.sh` step) and stops before the VEP/MAF/case-report
-  tail. Pass `--arg skip_caveman=true` on hosts without the CaVEMan binaries;
-  see [Usage](#usage) and [Outputs and default gates](#outputs-and-default-gates).
+  CaVEMan is **on by default** (it requires the one-time
+  `envs/caveman.post-deploy.sh` step), and a default WES run stops before the
+  VEP/MAF/case-report tail. Pass `--arg skip_caveman=true` to opt out on hosts
+  without the CaVEMan binaries; see [Usage](#usage) and
+  [Outputs and default gates](#outputs-and-default-gates).
 - **Tools**: repo-local conda envs in `envs/` — there are no container
   (`singularity =` / `docker =`) directives left in the workflow. Pinned
   versions include varscan 2.4.6, vcf2maf 1.6.22, ensembl-vep 114.2,
@@ -131,7 +148,7 @@ Run the commands in this README from the repository root.
   unsatisfiable; see the comments in `envs/*.yaml`. `test/env_pin_check.py`
   checks every spec for exact builds/immutable pins and no ranges. Changing
   any pin changes the env content hash and requires an env rebuild before a
-  live rerun.
+  rerun.
 
 ## Usage
 
@@ -141,7 +158,9 @@ from the sample sheet.
 
 ### Quick start
 
-From the repository root after [Installation](#installation):
+From the repository root after [Installation](#installation). All commands
+below require `oxo-flow` and conda/mamba (see
+[Prerequisites](#prerequisites-conda-or-mamba)):
 
 ```bash
 # 1. Check the workflow and preview the plan (validate/dry-run are static
@@ -152,7 +171,7 @@ oxo-flow dry-run main.oxoflow                  # run_type = wes (default)
 # 2. Fresh-host run without CaVEMan (no post-deploy step required)
 oxo-flow run main.oxoflow -j 8 --arg skip_caveman=true
 
-# 3. Or enable CaVEMan: build its binaries once, then run the full default tree
+# 3. For the default CaVEMan-on tree, build its binaries once and run:
 ENV="caveman-$(sha256sum envs/caveman.yaml | cut -c1-8)"
 conda env create -n "$ENV" -f envs/caveman.yaml
 conda run -n "$ENV" envs/caveman.post-deploy.sh
@@ -185,14 +204,17 @@ oxo-flow dry-run main.oxoflow --arg run_type=rna
 2. **Point `[config]` at your references** (see the minimum keys below) or
    pass overrides on the command line. Use absolute paths or paths relative
    to the repository root.
-3. **Stage reference data** as noted in [Requirements](#requirements): genome
+3. **Stage reference data** as noted in [Requirements](#3-requirements): genome
    FASTA + `.dict`, target BED, dbSNP/Mills/gnomAD VCFs (with tabix indexes),
    and the VEP cache if you want vcf2maf/MAF/cancer report.
-4. **Decide on optional branches**: run `envs/caveman.post-deploy.sh` to
-   enable CaVEMan; set `vep_cache_ready=true` for VEP/MAF/report; set
-   `cnv_enabled=true` (with the CNV reference keys below) for the CNV subset;
-   set `run_type=wgs` or `run_type=rna` for those trees.
-5. **Validate, dry-run and run**, for example:
+4. **Decide on branches**: CaVEMan is on by default, so run
+   `envs/caveman.post-deploy.sh` before a default WES run (or pass
+   `--arg skip_caveman=true` to opt out); set `vep_cache_ready=true` for
+   VEP/MAF/report; set `cnv_enabled=true` (with the CNV reference keys below)
+   for the CNV subset; set `run_type=wgs` or `run_type=rna` for those trees.
+5. **Validate, dry-run and run**, for example (absolute `output_dir` values
+   are supported; the Manta/Strelka rules guard and quote their per-pair
+   cleanup paths so they pass oxo-flow's shell-safety checks):
 
 ```bash
 oxo-flow dry-run main.oxoflow --arg run_type=wes --arg output_dir=/path/to/out
@@ -236,20 +258,26 @@ here can stay at their fixture defaults unless you use that branch.
 
 | Run type | Keys to change |
 |---|---|
-| Common (all) | `output_dir` (default `mini_test`), `genome_version` (default `hg38_chr21`), `reference`, `reference_dict`, `target_bed` (WES), `dbsnp`, `dbsnp_indel`, `dbsnp_gz`, `mutect2_vcf`, `mutect2_germline_vcf`; annotation VCF tabix indexes must exist. |
+| Common (all) | `output_dir` (default `mini_test`), `genome_version` (default `hg38_chr21`), `reference`, `reference_dict`, `target_bed` (required by `target_bed_index` and the WES/RNA callers; WGS also stages it), `dbsnp`, `dbsnp_indel`, `dbsnp_gz`, `mutect2_vcf`, `mutect2_germline_vcf`; annotation VCF tabix indexes must exist. |
 | WES (default) | Common keys; optionally `known_sites1`/`known_sites2` with `recal_bqsr=true`; set `vep_data` (+ `vep_species`, `vep_cache_version`, `ncbi_build`) and `vep_cache_ready=true` for vcf2maf/MAF/case report. |
-| WGS | Common keys (WGS callers use genome-wide intervals built from the staged `.fai`; exome `target_bed` is not used for WGS calling); WGS SV uses the delly/svaba branch; optional `wgs_pon`, `known_sites*`. |
-| RNA | Common keys plus `rna_gtf` and the four `arriba_*` database keys; optional `rsem_index`, `kallisto_index`, `salmon_index`, `hmftools_ensembl_data_dir` (30 GB isofox), `trust4_enabled` + `trust4_f`/`trust4_ref`. |
+| WGS | Common keys (WGS callers use whole-genome intervals built from the staged `.fai`; `target_bed` is still required by `target_bed_index`/`vcf_norm_muse` inputs, though WGS calling does not restrict intervals to it); WGS SV uses the delly/svaba branch; optional `wgs_pon`, `known_sites*`. |
+| RNA | Common keys plus `rna_gtf` and the four Arriba database keys `arriba_blacklist`, `arriba_known_fusions`, `arriba_protein_domains`, `arriba_cytobands`; `target_bed` is required by the RNA SNV callers and Manta/Strelka; optional `rsem_index`, `kallisto_index`, `salmon_index`, `hmftools_ensembl_data_dir` (30 GB isofox heap / 36 GB declared), `trust4_enabled` + `trust4_f`/`trust4_ref`. |
 | Opt-in CNV | All of `freec_ini_template`, `freec_chr_len_file`, `freec_chr_files`, `sequenza_gc_wiggle`, `ascat_loci_prefix`, `ascat_alleles_prefix`, `ascat_gc_file`, `ascat_rt_file`, `ascat_gender`, `ascat_chroms`, `exomedepth_bed`; set `cnv_enabled=true` and keep `cnv_fixture_fallback=false` for real data. |
 
 All `[config]` keys with defaults and units are visible at the top of
 `main.oxoflow`; the many optional branches and their gates are documented
-below. A single-key override example:
+below. Override examples (a true single-key dry-run, and a run with an
+absolute output directory and CaVEMan skipped):
 
 ```bash
+oxo-flow dry-run main.oxoflow --arg output_dir=/scratch/clindet_run
 oxo-flow run main.oxoflow -j 8 --arg output_dir=/scratch/clindet_run \
-  --arg vep_cache_ready=true --arg skip_caveman=true
+  --arg skip_caveman=true
 ```
+
+Enable the VEP/MAF/case-report tail only after staging the VEP cache and
+passing `--arg vep_cache_ready=true` (plus `vep_data` if it is not at the
+default path).
 
 ### Run types (upstream VALID_RUN_TYPES)
 
@@ -387,24 +415,32 @@ All paths below are relative to
 {output_dir}/{genome_version}/
 ├── results/
 │   ├── ref/                              # staged reference/index/bed/known-sites inputs
-│   ├── trimmed/                          # fastp-trimmed per-pair FASTQs
+│   ├── trimmed/                          # fastp-trimmed per-pair FASTQs and fastp QC
 │   ├── mapped/paired|unpaired/{pair_id}-{T,NC}.sorted.bam
-│   ├── dedup/paired|unpaired/{pair_id}-{T,NC}.sorted.bam(.bai)
+│   ├── mapped/STAR/{pair_id}/            # RNA STAR BAM/log/_STARpass1/{Log.out,SJ.filt}
+│   ├── dedup/paired|unpaired/{pair_id}-{T,NC}.sorted.{bam,bai}
 │   ├── recal/                            # BQSR tables (recal_bqsr=true) or symlinks
+│   ├── qc/dedup/paired|unpaired/{pair_id}-{T,NC}.metrics.txt
 │   ├── vcf/paired/{pair_id}/*.vcf        # per-caller raw VCFs (paired WES/WGS)
-│   ├── vcf/unpaired/{pair_id}/*.vcf      # tumor-only WES callers
+│   ├── vcf/unpaired/{pair_id}/*.vcf      # tumor-only caller VCFs
+│   ├── vcf/unpaired/{pair_id}/merge/{pair_id}.vcf      # merged tumor-only VCF
 │   ├── vcf_norm/paired/{pair_id}/*.vcf   # normalized somatic VCFs
 │   ├── vcf_norm/paired/{pair_id}/merge/{pair_id}.vcf   # merged somatic VCF
 │   ├── vcf_germline_norm/paired/{pair_id}/*.vcf        # normalized germline VCFs
-│   ├── vcf_norm/unpaired/{pair_id}/*.vcf # normalized tumor-only VCFs
 │   ├── maf/paired/{pair_id}/             # vcf2maf MAFs, merge/{pair_id}.maf, anno/{pair_id}.maf (VEP gate)
 │   ├── maf_germline/paired/{pair_id}/    # germline MAFs + merge/ (VEP gate + CaVEMan/Strelka choice)
 │   ├── maf/unpaired/{pair_id}/           # tumor-only MAF tail (VEP gate)
-│   ├── maf/rna/{pair_id}/                # RNA MAF merge tail (VEP gate)
-│   ├── cnv/paired/{pair_id}/             # freec, sequenza, exomedepth, ASCAT outputs (cnv_enabled=true)
-│   ├── fusion/, IG/TRUST4/, mut/         # RNA branches (run_type=rna)
-│   ├── stats/paired|unpaired/            # flagstat, WES/WGS metrics, insert sizes
+│   ├── mut/maf/{pair_id}/                # RNA vcf2maf MAFs + merge/{pair_id}.maf (VEP gate)
+│   ├── mut/{STAR,dedup,vcf}/             # RNA mapping/dedup/caller intermediates
+│   ├── cnv/paired/{freec,sequenza,exomedepth,ascat}/{pair_id}/  # CNV tool outputs (cnv_enabled=true)
+│   ├── cnv/paired/{pair_id}/{pair_id}_{T,NC}cnv.bed             # CaVEMan empty CNV beds (default-on)
+│   ├── fusion/{pair_id}_arriba_fusion.{tsv,pdf}                 # RNA arriba (run_type=rna)
+│   ├── IG/TRUST4/{pair_id}_report.tsv                           # RNA TRUST4 (optional)
+│   ├── summary/isofox/{pair_id}/                                # RNA isofox (optional hmftools)
+│   ├── stats/paired/wgs_metrics/         # flagstat + WGS metrics / insert sizes
+│   ├── stats/paired/wes_metrics/         # WES CollectHsMetrics
 │   ├── report/{pair_id}/{pair_id}_cancer_report.html  # run_report=true + VEP gate
+│   ├── multiqc/filelist.txt              # combined filelist fed to MultiQC
 │   ├── multiqc_data/{pair_id}/filelist.txt
 │   └── multiqc_report.html               # combined MultiQC for the selected run_type/pairs
 └── logs/                                 # per-rule/per-pair logs
@@ -511,14 +547,14 @@ commit, 31 files). Mirrored:
   sort is available);
 - pin/metadata/README/NOTICE updates.
 
-Explicitly excluded (see the per-rule list below):
+Explicitly excluded (full per-rule list in [docs/excluded_rules.md](docs/excluded_rules.md)):
 
 - **RNA alternative splicing** (`workflow/RNA/rules/splicing.smk`:
   STAR splice map, Salmon splicing quant, strandness/read-length
   detection, rMATS/MAJIQ/SUPPA2/SplAdder) plus the RNA single-end/layout
   refactor and helper scripts/env — MAJIQ needs an academic license and a
   custom image; the other callers need splicing references not in the mini
-  fixture; live RNA testing is out of scope. The RNA path stays **draft**.
+  fixture; end-to-end RNA testing is out of scope. The RNA path stays **draft**.
 - **WGS sentieon additions** (paired PON build + unpaired TNscope) —
   sentieon is licensed commercial software, already excluded.
 - **Genome config split** (per-genome YAML + `load_genome_configs.smk`) —
@@ -541,6 +577,8 @@ bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage d
 `PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
 (offline static assertions: metadata scope matches the 195 rule names,
+README prerequisites/output-tree/metadata consistency and internal anchors,
+guarded Manta/Strelka runDir cleanup, isofox memory headroom,
 per-rule Java scratch dirs, strict shell guards/validations,
 shared-reference/target-BED staging, fail-closed CNV guards,
 merge/multiallelic/sample-rename guards, STAR/TRUST4 contracts, optional RNA
@@ -575,7 +613,8 @@ boundaries:
   branches, no pair git).
 - `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
   CaVEMan `CM_call`/`CM_flag` staged `.fai`, stale cleanup and empty-log
-  fail-closed branch; `SV_delly`,
+  fail-closed branch; `CM_cnv` empty-bed stale cleanup and `CM_germ_flag`
+  filter/header/stale/failure branches; `SV_delly`,
   `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
   stub and breakpoint-base assertions), `SV_svaba`; WGS callers
   (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,
@@ -590,12 +629,16 @@ boundaries:
   numeric/output, failure and stale-output assertions.
 - `test/test_optional_shells.py` — executed opt-in `apply_base_quality_
   recalibration_*` (tumor/normal/unpaired, scratch-dir cleanup),
-  `sequenza_bam2seqz`/`sequenza_seqz_binning`, and `freec_config` paths.
+  `sequenza_bam2seqz`/`sequenza_seqz_binning`, `freec_config`, all five MAF
+  merge shells (with failure/stale-output checks), and `run_cancer_report`
+  (stub Rscript boundary, argument/numeric-output/failure/empty-output checks).
 - `test/test_static_guards.py` — mutation tests for every guard family in
   the static guard checker (each representative mutation must make the guard
   checker fail with the expected diagnostic).
 - `test/test_audit_g1.py` — executed regression + mutation suite:
-  default RNA plan skips optional empty-index stages and enables them with
+  default WES CaVEMan-on vs `skip_caveman=true` and `vep_cache_ready=true`
+  companion gates; absolute `output_dir` shell-safety plans across
+  WES/WGS/RNA; default RNA plan skips optional empty-index stages and enables them with
   indexes/targets; per-pair read plans and executed fastp shells use distinct
   reads; WGS `M2_ST_wgs`/`M2_SNC_wgs` use the whole-genome `.fai` intervals BED
   (never the exome target BED) and fail closed when it is missing; multi-pair
@@ -626,9 +669,9 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 
 | Scope | Verification status | Notes |
 |---|---|---|
-| Default WES paired + tumor-only (`skip_caveman=true`, `vep_cache_ready=false`) | Previously live-verified end-to-end on the mini fixture (67 rules, exit 0) with an earlier engine; current CI runs validate/lint/dry-run plus executed offline suites | Covers BAM processing, callers, normalization, VCF merge, MultiQC. Historical record: [docs/verification.md](docs/verification.md). |
-| CaVEMan (`CM_*`) | Rule shells and dry-run gated branches executed offline; requires `envs/caveman.post-deploy.sh` for a live run | Skipped when `skip_caveman=true` |
-| VEP / vcf2maf / MAF / case report | Rule shells and vcf2maf rules executed offline with stubs; gated off at default `vep_cache_ready=false` | Enable with a real VEP cache and `vep_cache_ready=true` |
+| Default WES paired + tumor-only with CaVEMan skipped (`skip_caveman=true`, `vep_cache_ready=false`) | Previously validated end-to-end on the mini fixture (67 rules, exit 0) with an earlier engine; current CI runs validate/lint/dry-run plus executed offline suites | Covers BAM processing, callers, normalization, VCF merge, MultiQC. Historical record: [docs/verification.md](docs/verification.md). |
+| CaVEMan (`CM_*`) | Default-on; executed `CM_call`/`CM_flag`/`CM_germ_flag` rule shells, `CM_cnv` empty-bed output, and dry-run gate branches (default-on and `skip_caveman=true`) offline; requires `envs/caveman.post-deploy.sh` for an end-to-end run | On by default; opt out with `skip_caveman=true` |
+| VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline; fail-closed fallback only with explicit provenance for the mini fixture | Off by default; paired only |
 | WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline | Not part of the default WES path |
@@ -638,7 +681,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 **Honest limits:** the repo's fixture is tiny (900 bp chr21 + 20 kb chrX), so
 real references, VEP cache, CNV reference data and full-size BAMs must be
 supplied by the user. The CaVEMan post-deploy requires x86_64 with 32-bit ELF
-support. Full-scale live runs are outside this repository's automated CI.
+support. Full-scale production runs are outside this repository's automated CI.
 Detailed historical verification notes and the earlier evidence record are in
 [docs/verification.md](docs/verification.md).
 

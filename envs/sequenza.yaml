@@ -1,7 +1,7 @@
 # sequenza-utils (bam2seqz/seqz_binning). r-sequenza lives in its own env
-# (envs/sequenza_r.yaml). python is pinned to 3.10.22 and sequenza-utils to the
-# live-verified 3.0.0 (the py312 build double-registers its subparsers:
-# live 'conflicting subparser: bam2seqz').
+# (envs/sequenza_r.yaml). python is pinned to 3.10.22 and sequenza-utils to
+# the verified 3.0.0 (the py312 build double-registers its subparsers:
+# 'conflicting subparser: bam2seqz').
 name: sequenza
 channels:
   - conda-forge

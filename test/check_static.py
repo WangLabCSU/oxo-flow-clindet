@@ -169,9 +169,9 @@ def check_config_dir_cleanup_mock(rules):
             out_dir = tmp / "out"
             out_dir.mkdir()
             rendered = render_config_shell(r["shell"], tmp, out_dir, "mini")
-            m = re.search(r"(?m)^rm -rf (\S+)$", rendered)
+            m = re.search(r'(?m)^RUN_DIR="([^"]+)"$', rendered)
             if not m:
-                check(False, "%s: mock could not locate rm -rf runDir" % name)
+                check(False, "%s: mock could not locate guarded RUN_DIR" % name)
                 continue
             run_dir = Path(m.group(1))
             run_dir.mkdir(parents=True, exist_ok=True)
@@ -439,6 +439,48 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s must fail closed when the captured log is empty" % name)
         need(sh.count('rm -f "$LOG"') >= 3,
              "%s must clear stale/failed/empty logs" % name)
+
+    # ---- guarded Manta/Strelka runDir cleanup (absolute output_dir safe) ----
+    for name in sorted(CONFIG_DIR_RULES):
+        r = rules.get(name)
+        if not r:
+            continue
+        shell = r["shell"]
+        need(shell.startswith("set -euo pipefail"),
+             "%s lacks set -euo pipefail" % name)
+        run = re.search(r'(?m)^RUN_DIR="([^"]+)"$', shell)
+        rd = re.search(r"--runDir (\S+)", shell)
+        rm = re.search(r'(?m)^rm -rf -- "\$RUN_DIR"$', shell)
+        need(run is not None,
+             "%s lacks quoted RUN_DIR cleanup variable" % name)
+        need(rm is not None,
+             '%s must clear its runDir via guarded rm -rf -- "$RUN_DIR"' % name)
+        need(re.search(r"rm -rf\s+\{config\.output_dir\}", shell) is None,
+             "%s uses an unguarded literal rm -rf on output_dir" % name)
+        need('case "$RUN_DIR" in */results/' in shell,
+             "%s RUN_DIR is not restricted to the results tree" % name)
+        need('case "$RUN_DIR" in *..*)' in shell,
+             "%s RUN_DIR guard does not reject parent-directory paths" % name)
+        need(rd is not None, "%s lacks --runDir" % name)
+        if run and rd:
+            need(run.group(1) == rd.group(1),
+                 "%s removes %r but configures --runDir %r" % (
+                     name, run.group(1), rd.group(1)))
+            need(run.group(1).startswith("{config.output_dir}/") and
+                 "{pair_id}" in run.group(1),
+                 "%s runDir operand is not pair-scoped under output_dir: %r" % (
+                     name, run.group(1)))
+            placeholders = set(re.findall(
+                r"\{(config\.[a-z_]+|pair_id)\}", run.group(1)))
+            need(placeholders <= {"config.output_dir", "config.genome_version", "pair_id"},
+                 "%s runDir operand uses unexpected placeholders: %s" % (
+                     name, sorted(placeholders)))
+            tool_pos = min([shell.find(t) for t in CONFIG_TOOLS if t in shell] or [-1])
+            rm_pos = shell.find('rm -rf -- "$RUN_DIR"')
+            need(tool_pos > 0 and 0 <= rm_pos < tool_pos,
+                 "%s must clear the stale runDir before invoking the config tool" % name)
+            need(run.group(1) + "/runWorkflow.py" in shell,
+                 "%s does not run runWorkflow.py from the cleaned runDir" % name)
     cm_sh = rules.get("CM_call", {}).get("shell", "")
     cm_fail = re.search(
         r'(?m)^if ! caveman\.pl (?P<cmd>[^\n]+) >"\$LOG" 2>&1; then\n'
@@ -700,6 +742,219 @@ def audit_guard_errors(rules, files=None, main_text=None):
     return errs
 
 
+
+def _declared_output_templates(rules):
+    out = set()
+    for name, r in rules.items():
+        for path in re.findall(r'"([^"]+)"', rule_output_text(r["block"])):
+            rel = path.replace("{config.output_dir}/{config.genome_version}/", "")
+            if not rel.startswith(("results/", "logs/", "picard/")):
+                rel = "results/" + rel
+            out.add(rel)
+    return out
+
+
+def _expand_tree_line(path):
+    """Expand brace lists and a|b alternatives in a README tree path."""
+    token = "<PAIRID>"
+    base = path.replace("{pair_id}", token)
+    paths = [base]
+    while True:
+        changed = False
+        next_paths = []
+        for p in paths:
+            m = re.search(r"\{([^{}]+)\}", p)
+            if m and "," in m.group(1):
+                alts = [a for a in m.group(1).split(",") if a]
+                if len(alts) > 1:
+                    for a in alts:
+                        next_paths.append(p[:m.start()] + a + p[m.end():])
+                    changed = True
+                    continue
+            m = re.search(r"([A-Za-z0-9_.-]+)\|([A-Za-z0-9_.-]+)", p)
+            if m:
+                for a in (m.group(1), m.group(2)):
+                    next_paths.append(p[:m.start()] + a + p[m.end():])
+                changed = True
+                continue
+            next_paths.append(p)
+        paths = next_paths
+        if not changed:
+            break
+    return [x.replace(token, "{pair_id}") for x in paths]
+
+
+def _tree_path_matches(path, declared):
+    expanded = _expand_tree_line(path)
+    for variant in expanded:
+        is_dir = variant.endswith("/")
+        v = variant.rstrip("/")
+        rx = re.escape(v).replace(r"\{pair_id\}", r"[^/]+").replace(r"\*", r".*")
+        rx = "^" + rx + (r"/.*$" if is_dir else r"$")
+        for tmpl in declared:
+            sample = re.sub(r"\{[^{}]+\}", "sample", tmpl)
+            if re.match(rx, sample):
+                return True
+    return False
+
+
+def outputs_tree_errors(rules, readme_text=None):
+    errs = []
+    text = readme_text if readme_text is not None else (ROOT / "README.md").read_text()
+    m = re.search(r"(?ms)^## Outputs and default gates\n.*?```\n(.*?)\n```", text)
+    if not m:
+        return ["README Outputs section has no fenced tree block"]
+    lines = m.group(1).splitlines()
+    in_results = False
+    for raw in lines:
+        stripped = raw.strip()
+        if stripped.endswith("results/"):
+            in_results = True
+            continue
+        if stripped.endswith("logs/") and in_results:
+            break
+        if not in_results:
+            continue
+        rel = re.sub(r"^[│├└─\s]+", "", raw).split("#", 1)[0].strip()
+        if not rel:
+            continue
+        path = "results/" + rel
+        expanded = _expand_tree_line(path)
+        if not any(_tree_path_matches(p, _declared_output_templates(rules))
+                   for p in expanded):
+            errs.append("README outputs tree path has no declared producer: %s" % path)
+    return errs
+
+
+def readme_contract_errors(rules, readme_text=None):
+    errs = []
+    text = readme_text if readme_text is not None else (ROOT / "README.md").read_text()
+
+    def need(cond, msg):
+        if not cond:
+            errs.append(msg)
+
+    # Prerequisites for fresh-host quick start.
+    need(re.search(r"(?m)^### Prerequisites:.*conda.*mamba", text) is not None,
+         "README must have a conda/mamba Prerequisites section before Install")
+    need("conda is not installed or not in PATH" in text,
+         "README prerequisites must state the conda/mamba failure mode")
+    need("**Environment manager**: conda or mamba" in text,
+         "README Requirements must list conda/mamba as a prerequisite")
+    # Default gating must not repeat the old false CaVEMan claim.
+    need("Default WES runs use skip_caveman=true" not in text,
+         "README must not say default WES uses skip_caveman=true")
+    need("CaVEMan is **on by default**" in text and "`skip_caveman = false`" in text,
+         "README must state CaVEMan is on by default (skip_caveman=false)")
+    need("optional CaVEMan" not in text,
+         "README must not call CaVEMan optional")
+    # Minimum config keys.
+    for key in ("arriba_blacklist", "arriba_known_fusions",
+                "arriba_protein_domains", "arriba_cytobands"):
+        need(key in text, "README min-config table must name RNA key " + key)
+    need("`target_bed` (WES)" not in text,
+         "README min-config table must not scope target_bed to WES only")
+    need("exome `target_bed` is not used for WGS calling" not in text,
+         "README must not claim WGS never uses target_bed")
+    need("target_bed` (required by `target_bed_index`" in text,
+         "README common config key must list target_bed as required")
+    # Stale/broken references.
+    need("[Requirements](#requirements)" not in text,
+         "README still links the broken #requirements anchor")
+    need("see the per-rule list below" not in text,
+         "README still points to a removed per-rule list below")
+    need("main_unpaired" not in text,
+         "README references the removed main_unpaired entry")
+    for bad in ("vcf_norm/unpaired", "maf/rna/", "stats/paired|unpaired"):
+        need(bad not in text, "README outputs tree still lists nonexistent path " + bad)
+    # isofox memory headroom statement.
+    need('isofox_call` declares `memory = "36000M"`' in text,
+         "README must state isofox_call's 36000M allocation headroom")
+    # Internal anchor resolution.
+    anchors = set()
+    in_code = False
+    visible = []
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            in_code = not in_code
+            continue
+        if not in_code:
+            visible.append(line)
+    body = "\n".join(visible)
+    for hm in re.finditer(r"(?m)^#{1,6}\s+(.*)$", body):
+        s = hm.group(1).strip().lower()
+        s = re.sub(r"[^\w\s-]", "", s)
+        s = re.sub(r"\s+", "-", s)
+        anchors.add(s)
+    for lm in re.finditer(r"\]\(#([^)]+)\)", body):
+        need(lm.group(1) in anchors,
+             "README internal anchor does not resolve: #%s" % lm.group(1))
+    # Excluded-rules doc cross references.
+    exc_path = ROOT / "docs/excluded_rules.md"
+    if exc_path.exists():
+        exc = exc_path.read_text()
+        need("README's **Not ported**" not in exc and "README Fidelity table" not in exc,
+             "docs/excluded_rules.md still points at removed README sections")
+        need("not_ported.md" in exc and "fidelity.md" in exc,
+             "docs/excluded_rules.md must link not_ported.md and fidelity.md")
+    return errs
+
+
+def metadata_contract_errors(meta, rules, main_text=None):
+    errs = []
+    main_text = main_text if main_text is not None else (ROOT / "main.oxoflow").read_text()
+
+    def need(cond, msg):
+        if not cond:
+            errs.append(msg)
+
+    # Default gates must match main.oxoflow.
+    need(re.search(r"(?m)^skip_caveman\s*=\s*false\s*$", main_text) is not None,
+         "main.oxoflow must default skip_caveman = false (CaVEMan default-on)")
+    desc = meta.get("description", "")
+    need("skip_caveman=false" in desc and "vep_cache_ready=false" in desc,
+         "metadata description must state default skip_caveman=false and vep_cache_ready=false")
+    need("Default WES runs use skip_caveman=true" not in desc and
+         "optional CaVEMan" not in desc,
+         "metadata description still states CaVEMan is skipped/optional by default")
+    need("CaVEMan is on by default" in desc,
+         "metadata description must state CaVEMan is default-on")
+    reqs = meta.get("installation", {}).get("requirements", [])
+    req_text = "\n".join(reqs)
+    need("Default gates: run_type=wes, skip_caveman=false" in req_text and
+         "CaVEMan is on by default" in req_text,
+         "metadata requirements must state CaVEMan default-on (skip_caveman=false)")
+    need("CaVEMan, WGS and RNA are opt-in" not in req_text,
+         "metadata requirements still list CaVEMan as opt-in")
+    need(any("conda" in r.lower() and "mamba" in r.lower() and "PATH" in r
+             for r in reqs),
+         "metadata requirements must list conda or mamba on PATH")
+    # Host/internal jargon sweep on description + requirements + toolchain.
+    fields = [desc, req_text,
+              meta.get("installation", {}).get("toolchain", "")]
+    jargon = re.compile(
+        r"(?i)(\bbench\b|tx-ubuntu|csu-bioinfo|legacy host|host build|"
+        r"on this host|live[- ]tested|live box|live[- ]verified)")
+    for field in fields:
+        m = jargon.search(field)
+        need(m is None,
+             "metadata contains host/internal jargon: %r" % (m.group(0) if m else ""))
+    # isofox memory headroom guard.
+    mm = re.search(r"(?m)^isofox_mem_mb\s*=\s*(\d+)", main_text)
+    rm = re.search(r'name = "isofox_call".*?memory = "(\d+)M"',
+                   rules.get("isofox_call", {}).get("block", ""), re.S)
+    need(mm is not None and rm is not None,
+         "cannot parse isofox_mem_mb or isofox_call memory declaration")
+    if mm and rm:
+        heap = int(mm.group(1))
+        alloc = int(rm.group(1))
+        need(alloc - heap >= 4096,
+             "isofox_call memory %dM lacks >=4GB headroom over %dMB heap" %
+             (alloc, heap))
+        need(("%dM" % alloc) in " ".join(reqs),
+             "metadata requirements should mention isofox_call memory %dM" % alloc)
+    return errs
+
 def main():
     meta = json.loads((ROOT / "metadata.json").read_text())
     rules = parse_rules()
@@ -738,12 +993,14 @@ def main():
               "metadata tools entry for %s should mention %s (got %r)" % (prefix, needle, entry))
 
     desc = meta.get("description", "")
-    check("skip_caveman=true" in desc and "vep_cache_ready=false" in desc,
-          "metadata description should state the default WES gating boundary")
     check("WGS" in desc and "RNA" in desc and "draft" in desc,
           "metadata description should qualify WGS and draft RNA coverage")
-    check("bench" not in desc.lower() and "legacy host" not in desc.lower(),
-          "metadata description should not contain host/bench jargon")
+    for e in metadata_contract_errors(meta, rules, main_text=(ROOT / "main.oxoflow").read_text()):
+        check(False, e)
+    for e in readme_contract_errors(rules):
+        check(False, e)
+    for e in outputs_tree_errors(rules):
+        check(False, e)
 
     # ---- Java temp scratch (no shared /tmp) ------------------------------
     main_text = (ROOT / "main.oxoflow").read_text()
@@ -868,35 +1125,7 @@ def main():
             check(name in CONFIG_DIR_RULES,
                   "%s invokes a config-only Manta/Strelka tool but is not in CONFIG_DIR_RULES" % name)
     for name in sorted(CONFIG_DIR_RULES):
-        r = rules.get(name)
-        check(r is not None, "missing config-only rule " + name)
-        if not r:
-            continue
-        shell = r["shell"]
-        check(shell.startswith("set -euo pipefail"),
-              "%s lacks set -euo pipefail" % name)
-        rm = re.search(r"(?m)^rm -rf (\S+)$", shell)
-        rd = re.search(r"--runDir (\S+)", shell)
-        check(rm is not None, "%s lacks rm -rf of its tool runDir" % name)
-        check(rd is not None, "%s lacks --runDir" % name)
-        if rm and rd:
-            check(rm.group(1) == rd.group(1),
-                  "%s removes %r but configures --runDir %r" % (
-                      name, rm.group(1), rd.group(1)))
-            check(rm.group(1).startswith("{config.output_dir}/") and
-                  "{pair_id}" in rm.group(1),
-                  "%s runDir operand is not pair-scoped under output_dir: %r" % (
-                      name, rm.group(1)))
-            placeholders = set(re.findall(
-                r"\{(config\.[a-z_]+|pair_id)\}", rm.group(1)))
-            check(placeholders <= {"config.output_dir", "config.genome_version", "pair_id"},
-                  "%s runDir operand uses unexpected placeholders: %s" % (
-                      name, sorted(placeholders)))
-            tool_pos = min([shell.find(t) for t in CONFIG_TOOLS if t in shell] or [-1])
-            check(tool_pos > 0 and shell.find("rm -rf") < tool_pos,
-                  "%s must rm the stale runDir before invoking the config tool" % name)
-            check(rm.group(1) + "/runWorkflow.py" in shell,
-                  "%s does not run runWorkflow.py from the cleaned runDir" % name)
+        check(name in rules, "missing config-only rule " + name)
     check_config_dir_cleanup_mock(rules)
 
     # ---- fixture size (no multi-MB committed references) -----------------

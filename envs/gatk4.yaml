@@ -1,7 +1,7 @@
 # GATK 4.6.2.0 — conda port of the default-path singularity image
 # gatk4:4.6.2.0--py310hdfd78af_1 (bioconda gatk4 4.6.2.0). Pin the Java 17
-# era explicitly: GATK 4.6 targets Java 17, while an unconstrained solve on
-# this host picks openjdk 27.
+# era explicitly: GATK 4.6 targets Java 17, while an unconstrained solve
+# can pick a newer openjdk (e.g. 27).
 name: gatk4
 channels:
   - conda-forge

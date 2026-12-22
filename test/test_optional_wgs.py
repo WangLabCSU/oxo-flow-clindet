@@ -232,6 +232,88 @@ class CavemanTests(BaseRuleTest):
         self.assertFalse(out_vcf.exists())
 
 
+BCFFILTER_STUB = r'''#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+log = os.environ.get("STUB_ARGS")
+if log:
+    with open(log, "a") as fh:
+        fh.write(json.dumps({"tool": "bcftools", "args": args}) + "\n")
+if os.environ.get("STUB_FAIL") == "1":
+    sys.stderr.write("bcftools forced failure\n"); sys.exit(1)
+if not args or args[0] != "filter":
+    sys.stderr.write("unexpected bcftools args: %r\n" % args); sys.exit(2)
+out = args[args.index("-o") + 1]
+os.makedirs(os.path.dirname(out), exist_ok=True)
+if os.environ.get("STUB_EMPTY") == "1":
+    open(out, "w").write("")
+else:
+    open(out, "w").write(
+        "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+        "chr21\t10\t.\tA\tG\t50\tLowDP\tDP=20\n")
+'''
+
+
+class CavemanOutputAndGermFlagTests(BaseRuleTest):
+    def setUp(self):
+        super().setUp()
+        rule_harness.write_stub(self.stub, "bcftools", BCFFILTER_STUB)
+
+    def test_cm_cnv_creates_empty_beds_and_clears_stale_content(self):
+        base = self.out / self.genome / "results/cnv/paired/mini"
+        tbed = base / "mini_Tcnv.bed"
+        nbed = base / "mini_NCcnv.bed"
+        base.mkdir(parents=True)
+        tbed.write_text("stale-tumor\n")
+        nbed.write_text("stale-normal\n")
+        proc = self.run_rule("CM_cnv", {}, [str(tbed), str(nbed)])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(tbed.exists() and nbed.exists())
+        self.assertEqual(tbed.read_bytes(), b"")
+        self.assertEqual(nbed.read_bytes(), b"")
+
+    def test_cm_germ_flag_filters_snps_with_stale_and_failure_checks(self):
+        out_vcf = self.out / self.genome / "results/vcf_germline/paired/mini/caveman.vcf"
+        snp = self.make_input("in/mini.snps.ids.vcf.gz", "snp-vcf")
+        out_vcf.parent.mkdir(parents=True)
+        out_vcf.write_text("stale\n")
+        args_log = self.tmp / "cmgerm.jsonl"
+        inputs = {"snp": str(snp)}
+        proc = self.run_rule("CM_germ_flag", inputs, [str(out_vcf)],
+                             env={"STUB_ARGS": str(args_log)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        entry = args_of(args_log.read_text().splitlines()[-1])
+        args = entry["args"]
+        self.assertEqual(args[0], "filter")
+        self.assertEqual(args[args.index("-e") + 1], "DP<=30")
+        self.assertEqual(args[args.index("-s") + 1], "LowDP")
+        self.assertEqual(args[args.index("--mode") + 1], "x")
+        self.assertIn(str(snp), args)
+        self.assertEqual(args[args.index("-o") + 1], str(out_vcf))
+        self.assertIn("LowDP", out_vcf.read_text())
+        # rerun replaces stale output
+        out_vcf.write_text("stale-again\n")
+        proc = self.run_rule("CM_germ_flag", inputs, [str(out_vcf)],
+                             env={"STUB_ARGS": str(args_log)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("stale-again", out_vcf.read_text())
+        self.assertIn("LowDP", out_vcf.read_text())
+        # failure injection clears stale output and fails closed
+        out_vcf.write_text("stale-fail\n")
+        proc = self.run_rule("CM_germ_flag", inputs, [str(out_vcf)],
+                             env={"STUB_ARGS": str(args_log), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("bcftools forced failure", proc.stderr)
+        self.assertFalse(out_vcf.exists())
+        # empty/headerless output is rejected
+        out_vcf.write_text("stale-empty\n")
+        proc = self.run_rule("CM_germ_flag", inputs, [str(out_vcf)],
+                             env={"STUB_ARGS": str(args_log), "STUB_EMPTY": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("empty or headerless VCF", proc.stderr)
+        self.assertFalse(out_vcf.exists())
+
+
 DELLY_STUB = r'''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
