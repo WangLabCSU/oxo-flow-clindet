@@ -9,13 +9,13 @@ chrX acceptor) directly from the reference: two perfect-match segments
 (100 bp donor + 50 bp acceptor) spliced at a GT/AG genomic junction
 (so STAR's --chimScoreJunctionNonGTAG 0 does not zero the score).
 Intra-chromosomal junctions do NOT work: arriba filters close
-same-chromosome events as deletions (observed live: exit 0 but zero
-rows in the fusion TSV).
+same-chromosome events as deletions (observed with the real tools
+during fixture design: exit 0 but zero rows in the fusion TSV).
 
 Output: test/fixtures/reads/mini-T_RNA_R{1,2}.fq.gz — the existing
 mini-T wgsim reads (kept for realism) plus 25 fusion pairs spread over
-5 distinct junctions.  The DNA-side fixture files are untouched; the
-#21 live-PASS evidence on mini-T_*.fq.gz stays valid.
+5 distinct junctions.  The DNA-side fixture files are untouched; the recorded arriba
+verification evidence on mini-T_*.fq.gz stays valid.
 
 Usage: python3 test/generate_rna_fusions.py
 """
@@ -33,7 +33,7 @@ SEG1, SEG2 = 100, 50          # donor / acceptor segment lengths
 FUSION_COUNT = 5              # distinct junctions
 READS_PER_JUNCTION = 20       # fusion pairs per junction (arriba filters
                               # low-support events; 5/junction produced
-                              # zero reported rows live)
+                              # zero reported rows when verified with the real tool)
 
 COMPL = str.maketrans("ACGTN", "TGCAN")
 TRANS = str.maketrans("ACGT", "GTCA")  # transversion for per-read uniqueness
@@ -45,7 +45,8 @@ def revcomp(seq: str) -> str:
 
 def unique_snp(seq: str, pos: int) -> str:
     """One transversion at `pos` — makes otherwise-identical synthetic
-    reads distinct (arriba dedups exact duplicates: 20 -> 1, live)."""
+    reads distinct (arriba dedups exact duplicates: 20 -> 1 when
+    verified with the real tool)."""
     return seq[:pos] + seq[pos].translate(TRANS) + seq[pos + 1 :]
 
 
@@ -71,10 +72,11 @@ def find_junctions(donor: str, acceptor: str) -> list[tuple[int, int]]:
     found = []
     # The furthest mate slice = j + 12000 + (N-1)*25 + 150 — keep it
     # inside the contig (an out-of-range slice silently produced short
-    # reads and a malformed fastq, live). The donor must lie inside
+    # reads and a malformed fastq when verified). The donor must lie inside
     # mini_gene1/2 (chr21:50-250 / 400-700) and the acceptor inside
     # mini_gene3 (chrX:400-700): intergenic or boundary breakpoints get
-    # classified as in-vitro/end-to-end artifacts and filtered (live).
+    # classified as in-vitro/end-to-end artifacts and filtered when
+    # verified with the real tool.
     max_j = len(acceptor) - 12150 - (READS_PER_JUNCTION - 1) * 25
     donor_spans = [(50, 250), (400, 700)]
     for lo, hi in donor_spans:
@@ -117,20 +119,21 @@ def main() -> None:
                 # The mate maps on the ACCEPTOR contig, >=12 kb away from
                 # the junction: arriba discards chimeric reads whose mate
                 # sits <=10 kb from the breakpoint as read-through
-                # fragments (live: 1605 -> 4 alignments, zero rows), and
+                # fragments (verified with the real tool: 1605 -> 4 alignments,
+                # zero rows), and
                 # chrX is 20 kb exactly so this structure can exist at
                 # all. A donor-side mate is worse: STAR resolves the pair
-                # as proper and never attempts chimera detection (live:
+                # as proper and never attempts chimera detection (verified:
                 # 0 chimeric reads).
                 #
                 # Per-read variation in TWO dimensions, because arriba
                 # dedups by alignment signature, not sequence: (a) the
                 # mate offset drifts by k*25 bp (insert-size spread,
                 # real-library-like; identical mate positions collapsed
-                # 20 reads to 1 live), (b) one transversion SNP in the
+                # 20 reads to 1 when verified), (b) one transversion SNP in the
                 # DONOR segment (a SNP in the 50 bp acceptor tail costs
                 # the chimera: 15/20 survived with SNPs spread over the
-                # full read, live).
+                # full read, verified).
                 mate = revcomp(
                     acceptor[j + 12000 + k * 25 : j + 12150 + k * 25])
                 r1_seq = unique_snp(seg1 + seg2, (k * 7) % SEG1)

@@ -247,6 +247,11 @@ out = args[args.index("-o") + 1]
 os.makedirs(os.path.dirname(out), exist_ok=True)
 if os.environ.get("STUB_EMPTY") == "1":
     open(out, "w").write("")
+elif os.environ.get("STUB_HEADERLESS") == "1":
+    # non-empty VCF body with no #CHROM header line
+    open(out, "w").write(
+        "##fileformat=VCFv4.2\n"
+        "chr21\t10\t.\tA\tG\t50\tLowDP\tDP=20\n")
 else:
     open(out, "w").write(
         "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
@@ -312,6 +317,24 @@ class CavemanOutputAndGermFlagTests(BaseRuleTest):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("empty or headerless VCF", proc.stderr)
         self.assertFalse(out_vcf.exists())
+
+    def test_cm_germ_flag_rejects_nonempty_headerless_vcf(self):
+        """Executed T1 branch: a non-empty VCF lacking a #CHROM header must
+        fail closed (not just the zero-byte injection case)."""
+        out_vcf = self.out / self.genome / "results/vcf_germline/paired/mini/caveman.vcf"
+        snp = self.make_input("in/mini.snps.ids.vcf.gz", "snp-vcf")
+        out_vcf.parent.mkdir(parents=True)
+        out_vcf.write_text("stale\n")
+        args_log = self.tmp / "cmgerm-headerless.jsonl"
+        proc = self.run_rule("CM_germ_flag", {"snp": str(snp)}, [str(out_vcf)],
+                             env={"STUB_ARGS": str(args_log),
+                                  "STUB_HEADERLESS": "1"})
+        self.assertNotEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("empty or headerless VCF", proc.stderr)
+        self.assertFalse(out_vcf.exists(),
+                         "headerless output must be removed on refusal")
+        entry = args_of(args_log.read_text().splitlines()[-1])
+        self.assertEqual(entry["args"][0], "filter")
 
 
 DELLY_STUB = r'''#!/usr/bin/env python3

@@ -34,6 +34,10 @@ CONFIG_TOOLS = (
     "configureStrelkaGermlineWorkflow.py",
     "configureStrelkaSomaticWorkflow.py",
 )
+# Refuses only whole '..' path components (leading/middle/trailing, POSIX case
+# globs match '/' too), never '..' as a substring such as run..1 or a..b.
+RUN_DIR_DOTDOT_COMPONENT_GUARD = \
+    'case "$RUN_DIR" in ..|../*|*/..|*/../*)'
 
 
 def check(cond, msg):
@@ -307,7 +311,7 @@ def check_no_container_directives():
 
 
 def audit_guard_errors(rules, files=None, main_text=None):
-    """Static guards for the live-audit fixes; returned as a list so tests
+    """Static guards for the audit fixes; returned as a list so tests
     can mutate rule dictionaries/files and prove each guard catches regressions.
 
     `files` optionally maps repo-relative paths to replacement contents, and
@@ -459,8 +463,11 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s uses an unguarded literal rm -rf on output_dir" % name)
         need('case "$RUN_DIR" in */results/' in shell,
              "%s RUN_DIR is not restricted to the results tree" % name)
-        need('case "$RUN_DIR" in *..*)' in shell,
-             "%s RUN_DIR guard does not reject parent-directory paths" % name)
+        need(RUN_DIR_DOTDOT_COMPONENT_GUARD in shell,
+             "%s RUN_DIR guard does not reject '..' path components" % name)
+        need('case "$RUN_DIR" in *..*)' not in shell,
+             "%s RUN_DIR guard must not use the over-broad *..* substring "
+             "match (it rejects legitimate '..'-substring paths)" % name)
         need(rd is not None, "%s lacks --runDir" % name)
         if run and rd:
             need(run.group(1) == rd.group(1),
@@ -798,6 +805,13 @@ def _tree_path_matches(path, declared):
     return False
 
 
+# Brace/pipe expansions of README outputs-tree lines that are documented
+# conveniences without a single declared producer. The default contract is
+# strict: every expansion of every tree line must match a declared rule
+# output; add an entry here only with a comment explaining the shorthand.
+TREE_EXPANSION_ALLOWLIST = set()
+
+
 def outputs_tree_errors(rules, readme_text=None):
     errs = []
     text = readme_text if readme_text is not None else (ROOT / "README.md").read_text()
@@ -806,6 +820,7 @@ def outputs_tree_errors(rules, readme_text=None):
         return ["README Outputs section has no fenced tree block"]
     lines = m.group(1).splitlines()
     in_results = False
+    declared = _declared_output_templates(rules)
     for raw in lines:
         stripped = raw.strip()
         if stripped.endswith("results/"):
@@ -820,9 +835,13 @@ def outputs_tree_errors(rules, readme_text=None):
             continue
         path = "results/" + rel
         expanded = _expand_tree_line(path)
-        if not any(_tree_path_matches(p, _declared_output_templates(rules))
-                   for p in expanded):
-            errs.append("README outputs tree path has no declared producer: %s" % path)
+        unmatched = [p for p in expanded
+                     if p not in TREE_EXPANSION_ALLOWLIST
+                     and not _tree_path_matches(p, declared)]
+        if unmatched:
+            errs.append(
+                "README outputs tree path has an expansion with no declared "
+                "producer: %s (missing: %s)" % (path, ", ".join(unmatched)))
     return errs
 
 
@@ -911,6 +930,14 @@ def metadata_contract_errors(meta, rules, main_text=None):
     # Default gates must match main.oxoflow.
     need(re.search(r"(?m)^skip_caveman\s*=\s*false\s*$", main_text) is not None,
          "main.oxoflow must default skip_caveman = false (CaVEMan default-on)")
+    # Ports declare the upstream workflow engine (workflow-repo-spec:
+    # nextflow|snakemake for ports; oxo-flow is only for originals). The
+    # oxo-flow runtime requirement lives in installation.engine.
+    need(meta.get("origin") == "port" and meta.get("engine") == "snakemake",
+         "metadata engine must be 'snakemake' (upstream zyllifeworld/clindet "
+         "Snakefile; got %r)" % meta.get("engine"))
+    need(meta.get("source", {}).get("repo") == "zyllifeworld/clindet",
+         "metadata source.repo must be the upstream zyllifeworld/clindet")
     desc = meta.get("description", "")
     need("skip_caveman=false" in desc and "vep_cache_ready=false" in desc,
          "metadata description must state default skip_caveman=false and vep_cache_ready=false")

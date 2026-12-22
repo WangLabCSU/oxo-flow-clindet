@@ -248,7 +248,7 @@ shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Manta"
 case "$RUN_DIR" in */results/vcf/unpaired/*/Manta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
-case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in ..|../*|*/..|*/../*) echo "ERROR: refusing to clear runDir containing a '..' path component: $RUN_DIR" >&2; exit 1 ;; esac
 rm -rf -- "$RUN_DIR"
 LOG={output[1]}
 rm -f "$LOG"
@@ -282,7 +282,7 @@ shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
 RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Strelka"
 case "$RUN_DIR" in */results/vcf/unpaired/*/Strelka) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
-case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in ..|../*|*/..|*/../*) echo "ERROR: refusing to clear runDir containing a '..' path component: $RUN_DIR" >&2; exit 1 ;; esac
 rm -rf -- "$RUN_DIR"
 LOG={output[1]}
 rm -f "$LOG"

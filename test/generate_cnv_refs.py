@@ -94,7 +94,7 @@ def main():
 
     # freec chrLenFile (tab-separated chr<TAB>len, like a .fai without offsets).
     # Control-FREEC rejects contigs present here but absent from the capture
-    # regions (live: 'chromosome X present in your chrLenFile was not
+    # regions (verified: 'chromosome X present in your chrLenFile was not
     # detected in your file with capture regions'), so only the captured
     # chr21 contig is listed.
     (OUT / "freec_chrlen.txt").write_text(f"{CHROM}\t{length}\n")
