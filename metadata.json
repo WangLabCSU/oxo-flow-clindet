@@ -2,7 +2,7 @@
   "name": "oxo-flow-clindet",
   "title": "Cancer genome & transcriptome analysis (WES/WGS/RNA, single entry): somatic+germline+CNV+SV calling, MAF annotation, case report",
   "origin": "port",
-  "engine": "oxo-flow",
+  "engine": "snakemake",
   "source": {
     "repo": "zyllifeworld/clindet",
     "url": "https://github.com/zyllifeworld/clindet",

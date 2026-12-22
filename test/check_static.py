@@ -930,6 +930,14 @@ def metadata_contract_errors(meta, rules, main_text=None):
     # Default gates must match main.oxoflow.
     need(re.search(r"(?m)^skip_caveman\s*=\s*false\s*$", main_text) is not None,
          "main.oxoflow must default skip_caveman = false (CaVEMan default-on)")
+    # Ports declare the upstream workflow engine (workflow-repo-spec:
+    # nextflow|snakemake for ports; oxo-flow is only for originals). The
+    # oxo-flow runtime requirement lives in installation.engine.
+    need(meta.get("origin") == "port" and meta.get("engine") == "snakemake",
+         "metadata engine must be 'snakemake' (upstream zyllifeworld/clindet "
+         "Snakefile; got %r)" % meta.get("engine"))
+    need(meta.get("source", {}).get("repo") == "zyllifeworld/clindet",
+         "metadata source.repo must be the upstream zyllifeworld/clindet")
     desc = meta.get("description", "")
     need("skip_caveman=false" in desc and "vep_cache_ready=false" in desc,
          "metadata description must state default skip_caveman=false and vep_cache_ready=false")
