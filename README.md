@@ -484,15 +484,19 @@ boundaries:
   success, rerun/stale outputs and plot fallback/real paths.
 - `test/test_shared_rules.py` — fresh-reference index staging (no writes beside
   inputs), staged BWA index + mapping/patch, staged `.fai` VarDict norm, target
-  BED index once + all seven Manta/Strelka WES/WGS/RNA consumer branches
-  read-only (including concurrent pairs), and MuSE WES target filtering/WGS
+  BED index once + read-only target use across concurrent pairs, executed
+  success/failure/runWorkflow-failure/silent-empty-log/masking-mutation checks
+  for all 10 Manta/Strelka config rules, and MuSE WES target filtering/WGS
   no-filter branches.
 - `test/test_rna_rules.py` — one-time STAR index, per-pair STAR mapping with
-  all-contig SJ output, concurrent read-only index use, and TRUST4 setup/pair
-  rules (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
+  all-contig SJ output, `STAR_arriba_map` real STAR/samtools log capture
+  (scratch temp, atomic non-empty publish, failure and silent-empty-log
+  branches), concurrent read-only index use, and TRUST4 setup/pair rules
+  (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
   branches, no pair git).
 - `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
-  CaVEMan `CM_call`/`CM_flag` staged `.fai` and stale cleanup; `SV_delly`,
+  CaVEMan `CM_call`/`CM_flag` staged `.fai`, stale cleanup and empty-log
+  fail-closed branch; `SV_delly`,
   `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
   stub and breakpoint-base assertions), `SV_svaba`; WGS callers
   (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,

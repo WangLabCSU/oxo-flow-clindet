@@ -82,7 +82,8 @@ if os.path.basename(sys.argv[0]) == "caveman.pl":
     for p in json.loads(os.environ.get("STUB_CAVEMAN_OUTS", "[]")):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(os.environ.get("STUB_CONTENT", "fresh").encode())
-    print("caveman.pl stub ok")
+    if os.environ.get("STUB_SILENT") != "1":
+        print("caveman.pl stub ok")
 else:
     out = args[args.index("-o") + 1]
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -167,6 +168,27 @@ class CavemanTests(BaseRuleTest):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("did not produce expected VCFs", proc.stderr)
         self.assertFalse(muts.exists() or snps.exists() or log.exists())
+
+    def test_cm_call_fail_closed_when_tool_log_empty(self):
+        base = self.out / self.genome / "results/vcf/paired/mini/caveman"
+        muts = base / "mini_T_vs_mini_NC.muts.ids.vcf.gz"
+        snps = base / "mini_T_vs_mini_NC.snps.ids.vcf.gz"
+        log = self.out / self.genome / "logs/paired/caveman/caveman_mini.log"
+        (self.out / self.genome / "results/cnv/paired/mini").mkdir(parents=True)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("stale log\n")
+        inputs = {"Tum": str(self.make_input("in/T.bam")),
+                  "NC": str(self.make_input("in/NC.bam")),
+                  "Tcnv": str(self.make_input("in/Tcnv.bed")),
+                  "NCcnv": str(self.make_input("in/NCcnv.bed")),
+                  "ref_fai": str(self.staged_fai)}
+        proc = self.run_rule(
+            "CM_call", inputs, [str(muts), str(snps), str(log)],
+            env={"STUB_CAVEMAN_OUTS": json.dumps([str(muts), str(snps)]),
+                 "STUB_SILENT": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("produced no log output", proc.stderr)
+        self.assertFalse(log.exists())
 
     def test_cm_flag_staged_fai_and_stale_cleanup(self):
         out_vcf = self.out / self.genome / "results/vcf/paired/mini/caveman.vcf"

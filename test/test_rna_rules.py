@@ -18,7 +18,12 @@ args = sys.argv[1:]
 log = os.environ.get("STUB_STAR_LOG")
 if log:
     with open(log, "a") as fh: fh.write(" ".join(args) + "\n")
+chk = os.environ.get("STUB_STAR_CHECK_ABSENT")
+if chk and os.path.exists(chk):
+    sys.stderr.write("declared output existed before STAR ran: %s\n" % chk)
+    sys.exit(9)
 if os.environ.get("STUB_STAR_FAIL") == "1":
+    sys.stdout.write("STAR stdout partial diagnostics\n")
     sys.stderr.write("STAR: forced failure\n"); sys.exit(1)
 def val(flag):
     if flag in args:
@@ -37,6 +42,9 @@ if mode == "genomeGenerate":
     open(os.path.join(gdir, "genomeParameters.txt"), "w").write("stub genome\n")
     open(os.path.join(gdir, "SA"), "w").write("stub SA\n")
     sys.exit(0)
+if os.environ.get("STUB_STAR_SILENT") != "1":
+    sys.stdout.write("STAR mapping stdout diagnostics\n")
+    sys.stderr.write("STAR mapping stderr diagnostics\n")
 os.makedirs(prefix, exist_ok=True)
 open(prefix + "Log.out", "w").write("stub STAR mapping log\n")
 open(prefix + "SJ.out.tab", "w").write(os.environ.get("STUB_SJ_TAB", ""))
@@ -53,7 +61,12 @@ sys.exit(0)
 STUB_SAMTOOLS = r'''#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]
+chk = os.environ.get("STUB_SAMTOOLS_CHECK_ABSENT")
+if chk and os.path.exists(chk):
+    sys.stderr.write("declared output existed before samtools ran: %s\n" % chk)
+    sys.exit(9)
 if os.environ.get("STUB_SAMTOOLS_FAIL") == "1":
+    sys.stdout.write("samtools stdout partial diagnostics\n")
     sys.stderr.write("samtools forced failure\n"); sys.exit(1)
 def val(flag):
     return args[args.index(flag) + 1] if flag in args else None
@@ -69,6 +82,8 @@ def last_file():
         out.append(args[i]); i += 1
     return out[-1] if out else None
 sub = args[0]
+if os.environ.get("STUB_SAMTOOLS_SILENT") != "1":
+    sys.stderr.write("samtools %s: stub diagnostics\n" % sub)
 if sub == "sort":
     out = val("-o")
     src = last_file()
@@ -318,6 +333,95 @@ class StarRuleTests(unittest.TestCase):
                 )
                 self.assertNotEqual(proc_fail.returncode, 0)
                 self.assertFalse(Path(outputs["bam"]).exists())
+
+    def test_star_arriba_map_real_log_capture_failure_and_empty_branch(self):
+        self._make_index()
+        r1 = self.tmp / "R1.fq.gz"; r2 = self.tmp / "R2.fq.gz"
+        r1.write_bytes(b"r1"); r2.write_bytes(b"r2")
+        sj = self.tmp / "SJ.filt"
+        sj.write_text("chr21\t1\t2\t1\t1\t0\t1\n")
+        pair_dir = (self.out / self.genome /
+                    "results/mapped/STAR/p1")
+        pair_dir.mkdir(parents=True, exist_ok=True)
+        outputs = {
+            "bam": str(pair_dir / "p1.sorted.bam"),
+            "stamp": str(pair_dir / "p1_star.log"),
+            "um_fq1": str(pair_dir / "p1_unmapped_R1.fq"),
+            "um_fq2": str(pair_dir / "p1_unmapped_R2.fq"),
+        }
+        stamp = Path(outputs["stamp"])
+        shell, _ = rule_harness.render_rule(
+            self.rules, "STAR_arriba_map",
+            config={"output_dir": str(self.out), "genome_version": self.genome,
+                    "rna_gtf": str(self.gtf)},
+            pair_id="p1",
+            inputs={"R1": str(r1), "R2": str(r2), "index": str(self.marker),
+                    "sj_filt": str(sj)},
+            outputs=outputs,
+        )
+        # Stale placeholder must be replaced by real tool output; the declared
+        # log must not exist while STAR/samtools run (scratch + atomic publish).
+        stamp.write_text("stale placeholder\n")
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_STAR_CHECK_ABSENT": str(stamp),
+                       "STUB_SAMTOOLS_CHECK_ABSENT": str(stamp)},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(stamp.exists() and stamp.stat().st_size > 0)
+        log_text = stamp.read_text()
+        self.assertNotIn("stale placeholder", log_text)
+        self.assertIn("STAR mapping stdout diagnostics", log_text)
+        self.assertIn("STAR mapping stderr diagnostics", log_text)
+        self.assertIn("samtools sort: stub diagnostics", log_text)
+        self.assertIn("samtools index: stub diagnostics", log_text)
+        self.assertTrue(Path(outputs["um_fq1"]).exists())
+        self.assertTrue(Path(outputs["um_fq2"]).exists())
+        self.assertIn("@r1", Path(outputs["um_fq1"]).read_text())
+        self.assertIn("@r2", Path(outputs["um_fq2"]).read_text())
+        # No scratch dir or atomic-publish temp file is left behind.
+        self.assertFalse(list((self.tmp / "tmp").glob("STAR_arriba_map.*")))
+        self.assertFalse(list(pair_dir.glob(".p1_star.log.*")))
+        # STAR failure: nonzero, captured stdout+stderr printed, stale log and
+        # all declared outputs removed.
+        stamp.write_text("stale-log\n")
+        Path(outputs["bam"]).write_bytes(b"stale-bam")
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_STAR_FAIL": "1"},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("STAR stdout partial diagnostics", proc.stderr)
+        self.assertIn("STAR: forced failure", proc.stderr)
+        for key in outputs:
+            self.assertFalse(Path(outputs[key]).exists(), key)
+        # samtools failure after STAR succeeds: captured log printed and
+        # outputs cleaned.
+        stamp.write_text("stale-log\n")
+        Path(outputs["bam"]).write_bytes(b"stale-bam")
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_SAMTOOLS_FAIL": "1"},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("STAR mapping stdout diagnostics", proc.stderr)
+        self.assertIn("samtools stdout partial diagnostics", proc.stderr)
+        self.assertIn("samtools forced failure", proc.stderr)
+        for key in outputs:
+            self.assertFalse(Path(outputs[key]).exists(), key)
+        # Silent tools (exit 0 with empty stdout+stderr) fail closed on the
+        # empty-log branch instead of publishing an empty placeholder log.
+        stamp.write_text("stale-log\n")
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, stub_bin=self.stub,
+            extra_env={"STUB_STAR_SILENT": "1",
+                       "STUB_SAMTOOLS_SILENT": "1"},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("produced no log output", proc.stderr)
+        for key in outputs:
+            self.assertFalse(Path(outputs[key]).exists(), key)
+        self.assertFalse(list(pair_dir.glob(".p1_star.log.*")))
 
 
 class Trust4Tests(unittest.TestCase):
