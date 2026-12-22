@@ -2,6 +2,7 @@
 """Mutation tests proving each audit static guard fails on regression."""
 import copy
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -106,6 +107,47 @@ class StaticGuardMutationTests(unittest.TestCase):
                     ("%s must clear stale/failed/empty logs" % name) in e
                     for e in errs), errs)
 
+    def test_rundir_dotdot_guard_rejects_components_accepts_substrings(self):
+        """Execute the real guard case-statement against accept/reject path
+        tables: whole '..' components are refused, '..' substrings and other
+        dot names are accepted."""
+        names = sorted(check_static.CONFIG_DIR_RULES)
+        for name in names:
+            with self.subTest(rule=name):
+                src = self.rules[name]["shell"]
+                line = re.search(
+                    r'(?m)^case "\$RUN_DIR" in \.\.\|\.\./\*\|\*/\.\.\|'
+                    r'\*/\.\./\*\) .*$', src)
+                self.assertIsNotNone(line, name)
+                self.assertIn(
+                    check_static.RUN_DIR_DOTDOT_COMPONENT_GUARD,
+                    line.group(0), name)
+                script = ('RUN_DIR=$1\n' + line.group(0) + '\necho ACCEPT\n')
+                reject = ["..", "../out", "/..", "/../x", "a/..", "a/../b",
+                          "a/../", "/a/../b", "pair/../evil/Manta", "a//.."]
+                accept = ["/scratch/run..1", "run..1", "a..b", "..foo",
+                          "foo/..bar", "a/.../b", "a/.",
+                          "/out/hg38_chr21/results/vcf/paired/mini/Manta",
+                          "/scratch/weird..dir/hg38_chr21/results/vcf/"
+                          "paired/mini/Manta"]
+                for p in reject:
+                    out = subprocess.run(
+                        ["bash", "-c", script, "guardprobe", p],
+                        capture_output=True, text=True)
+                    self.assertNotEqual(out.returncode, 0,
+                                        "%s: %r accepted" % (name, p))
+                    self.assertNotIn("ACCEPT", out.stdout,
+                                     "%s: %r accepted" % (name, p))
+                for p in accept:
+                    out = subprocess.run(
+                        ["bash", "-c", script, "guardprobe", p],
+                        capture_output=True, text=True)
+                    self.assertEqual(out.returncode, 0,
+                                     "%s: %r rejected: %s" % (
+                                         name, p, out.stderr.strip()))
+                    self.assertEqual(out.stdout.strip(), "ACCEPT",
+                                     "%s: %r rejected" % (name, p))
+
     def test_manta_cleanup_safety_mutations_are_caught(self):
         for name in sorted(check_static.CONFIG_DIR_RULES):
             with self.subTest(rule=name, mutation="direct-rm"):
@@ -116,7 +158,7 @@ class StaticGuardMutationTests(unittest.TestCase):
                 safe_block = re.search(
                     r'(?ms)^RUN_DIR="[^"]+"\n'
                     r'case "\$RUN_DIR" in \*/results/.*?\n'
-                    r'case "\$RUN_DIR" in \*\.\.\*\) .*?\n'
+                    r'case "\$RUN_DIR" in \.\.\|\.\./\*\|\*/\.\.\|\*/\.\./\*\) .*?\n'
                     r'rm -rf -- "\$RUN_DIR"$', src)
                 self.assertIsNotNone(safe_block, name)
                 rules[name]["shell"] = src.replace(
@@ -130,12 +172,28 @@ class StaticGuardMutationTests(unittest.TestCase):
                 rules = copy.deepcopy(check_static.parse_rules())
                 src = rules[name]["shell"]
                 mutated = re.sub(
-                    r'(?m)^case "\$RUN_DIR" in \*\.\.\*\) .*\n', "", src)
+                    r'(?m)^case "\$RUN_DIR" in \.\.\|\.\./\*\|\*/\.\.\|\*/\.\./\*\) .*\n',
+                    "", src)
                 self.assertNotEqual(mutated, src, name)
                 rules[name]["shell"] = mutated
                 errs = check_static.audit_guard_errors(rules)
                 self.assertTrue(any(
-                    ("%s RUN_DIR guard does not reject parent-directory paths" % name) in e
+                    ("%s RUN_DIR guard does not reject '..' path components" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, mutation="broad-substring-guard"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                guard_line = re.search(
+                    r'(?m)^case "\$RUN_DIR" in \.\.\|\.\./\*\|\*/\.\.\|\*/\.\./\*\) .*\n',
+                    src)
+                self.assertIsNotNone(guard_line, name)
+                broad = ('case "$RUN_DIR" in *..*) echo "broad substring guard" '
+                         '>&2; exit 1 ;; esac\n')
+                rules[name]["shell"] = src.replace(
+                    guard_line.group(0), broad)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    "must not use the over-broad *..* substring" in e
                     for e in errs), errs)
             with self.subTest(rule=name, mutation="unquoted-rm"):
                 rules = copy.deepcopy(check_static.parse_rules())
@@ -211,6 +269,19 @@ class StaticGuardMutationTests(unittest.TestCase):
             "│   ├── maf/rna/{pair_id}/                # RNA MAF tail (VEP gate)\n")
         errs = check_static.outputs_tree_errors(rules, bad_readme)
         self.assertTrue(any("maf/rna" in e for e in errs), errs)
+        # Strengthened expansion contract: every brace alternative needs a
+        # producer. Reintroducing the old paired|unpaired x {T,NC} shorthand
+        # documents a nonexistent unpaired -NC path and must be flagged even
+        # though the -T sibling has one (the old any-expansion logic passed).
+        bad_readme = readme.replace(
+            "│   ├── mapped/unpaired/{pair_id}-T.sorted.bam"
+            "    # tumor-only: no -NC mate\n",
+            "│   ├── mapped/unpaired/{pair_id}-{T,NC}.sorted.bam\n")
+        errs = check_static.outputs_tree_errors(rules, bad_readme)
+        self.assertTrue(any(
+            "mapped/unpaired/{pair_id}-NC.sorted.bam" in e for e in errs), errs)
+        self.assertFalse(any(
+            "mapped/unpaired/{pair_id}-T.sorted.bam" in e for e in errs), errs)
 
     def test_cm_call_fail_closed_mutations_are_caught(self):
         rules = copy.deepcopy(check_static.parse_rules())

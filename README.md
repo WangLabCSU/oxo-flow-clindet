@@ -203,7 +203,10 @@ oxo-flow dry-run main.oxoflow --arg run_type=rna
    empty = tumor-only). No separate `[[pairs]]` block is needed.
 2. **Point `[config]` at your references** (see the minimum keys below) or
    pass overrides on the command line. Use absolute paths or paths relative
-   to the repository root.
+   to the repository root. Paths must not contain `..` path components
+   (`.`-containing names like `run..1` are fine): the guarded Manta/Strelka
+   runDir cleanup refuses any `..` component fail-closed before deleting
+   anything.
 3. **Stage reference data** as noted in [Requirements](#3-requirements): genome
    FASTA + `.dict`, target BED, dbSNP/Mills/gnomAD VCFs (with tabix indexes),
    and the VEP cache if you want vcf2maf/MAF/cancer report.
@@ -416,11 +419,14 @@ All paths below are relative to
 ├── results/
 │   ├── ref/                              # staged reference/index/bed/known-sites inputs
 │   ├── trimmed/                          # fastp-trimmed per-pair FASTQs and fastp QC
-│   ├── mapped/paired|unpaired/{pair_id}-{T,NC}.sorted.bam
+│   ├── mapped/paired/{pair_id}-{T,NC}.sorted.bam
+│   ├── mapped/unpaired/{pair_id}-T.sorted.bam    # tumor-only: no -NC mate
 │   ├── mapped/STAR/{pair_id}/            # RNA STAR BAM/log/_STARpass1/{Log.out,SJ.filt}
-│   ├── dedup/paired|unpaired/{pair_id}-{T,NC}.sorted.{bam,bai}
+│   ├── dedup/paired/{pair_id}-{T,NC}.sorted.{bam,bai}
+│   ├── dedup/unpaired/{pair_id}-T.sorted.{bam,bai}
 │   ├── recal/                            # BQSR tables (recal_bqsr=true) or symlinks
-│   ├── qc/dedup/paired|unpaired/{pair_id}-{T,NC}.metrics.txt
+│   ├── qc/dedup/paired/{pair_id}-{T,NC}.metrics.txt
+│   ├── qc/dedup/unpaired/{pair_id}-T.metrics.txt
 │   ├── vcf/paired/{pair_id}/*.vcf        # per-caller raw VCFs (paired WES/WGS)
 │   ├── vcf/unpaired/{pair_id}/*.vcf      # tumor-only caller VCFs
 │   ├── vcf/unpaired/{pair_id}/merge/{pair_id}.vcf      # merged tumor-only VCF
@@ -603,7 +609,9 @@ boundaries:
   inputs), staged BWA index + mapping/patch, staged `.fai` VarDict norm, target
   BED index once + read-only target use across concurrent pairs, executed
   success/failure/runWorkflow-failure/silent-empty-log/masking-mutation checks
-  for all 10 Manta/Strelka config rules, and MuSE WES target filtering/WGS
+  for all 10 Manta/Strelka config rules, executed `..`-component runDir
+  refusals (fail-closed with no deletion or tool invocation) and
+  `..`-substring `output_dir` acceptance, and MuSE WES target filtering/WGS
   no-filter branches.
 - `test/test_rna_rules.py` — one-time STAR index, per-pair STAR mapping with
   all-contig SJ output, `STAR_arriba_map` real STAR/samtools log capture
@@ -614,7 +622,8 @@ boundaries:
 - `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
   CaVEMan `CM_call`/`CM_flag` staged `.fai`, stale cleanup and empty-log
   fail-closed branch; `CM_cnv` empty-bed stale cleanup and `CM_germ_flag`
-  filter/header/stale/failure branches; `SV_delly`,
+  filter, non-empty-headerless, zero-byte-empty, stale and failure branches;
+  `SV_delly`,
   `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
   stub and breakpoint-base assertions), `SV_svaba`; WGS callers
   (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,

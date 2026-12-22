@@ -3,7 +3,7 @@
 #
 # 10k pairs per sample, 150bp, ~1% error, 500bp mean insert — sized so that
 # Manta's GetAlignmentStats has >=100 high-confidence read pairs per read
-# group (the original 2-pair fixtures died there live:
+# group (the original 2-pair fixtures died there when verified:
 # "Too few high-confidence read pairs (0) to determine pair orientation").
 #
 # Requires wgsim: conda install -c bioconda wgsim

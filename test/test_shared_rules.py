@@ -580,7 +580,8 @@ class MantaStrelkaFailClosedTests(unittest.TestCase):
         self.tbi = self.tmp / "target.bed.gz.tbi"
         self.tbi.write_bytes(b"bedtbi")
 
-    def _render(self, rule_name, run_type, shell_src=None):
+    def _render(self, rule_name, run_type, shell_src=None, pair_id="mini",
+                output_dir=None):
         src = shell_src if shell_src is not None else self.rules[rule_name]["shell"]
         max_idx = max([int(n) for n in re.findall(r"\{output\[(\d+)\]\}", src)]
                       or [0])
@@ -589,7 +590,8 @@ class MantaStrelkaFailClosedTests(unittest.TestCase):
         outputs = [str(rule_dir / ("out%d" % i)) for i in range(max_idx + 1)]
         log_idx = int(re.search(r"LOG=\{output\[(\d+)\]\}", src).group(1))
         log_path = Path(outputs[log_idx])
-        config = {"output_dir": str(self.out), "genome_version": self.genome,
+        config = {"output_dir": str(self.out) if output_dir is None else output_dir,
+                  "genome_version": self.genome,
                   "run_type": run_type}
         inputs = {"Tum": str(self.tum), "NC": str(self.nc), "ref": str(self.ref),
                   "indelcd": str(self.indel), "regions_gz": str(self.gz),
@@ -599,15 +601,17 @@ class MantaStrelkaFailClosedTests(unittest.TestCase):
             rules = copy.deepcopy(self.rules)
             rules[rule_name]["shell"] = shell_src
         shell, _ = rule_harness.render_rule(
-            rules, rule_name, config=config, pair_id="mini",
+            rules, rule_name, config=config, pair_id=pair_id,
             inputs=inputs, outputs=outputs)
         m = re.search(r'(?m)^RUN_DIR="([^"]+)"$', shell)
         self.assertIsNotNone(m, "rule %s lacks guarded runDir cleanup" % rule_name)
         return shell, outputs, log_path, Path(m.group(1))
 
-    def _run(self, rule_name, run_type, env=None, shell_src=None):
+    def _run(self, rule_name, run_type, env=None, shell_src=None,
+             pair_id="mini", output_dir=None):
         shell, outputs, log_path, run_dir = self._render(
-            rule_name, run_type, shell_src)
+            rule_name, run_type, shell_src, pair_id=pair_id,
+            output_dir=output_dir)
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text("stale-failed-log\n")
         run_dir.mkdir(parents=True, exist_ok=True)
@@ -685,6 +689,58 @@ class MantaStrelkaFailClosedTests(unittest.TestCase):
                 self.assertIn("produced no log output", proc.stderr)
                 self.assertFalse(log_path.exists(),
                                  "empty failed log must be removed")
+                self.assertFalse((run_dir / "stale.marker").exists())
+
+    def test_dotdot_component_rundir_refused_without_deletion(self):
+        """Executed refusal branches: a '..' path component in the runDir
+        (from pair_id or output_dir) must fail closed before any deletion
+        or tool invocation."""
+        cases = [
+            ("pair-dotdot", dict(pair_id="..")),
+            ("pair-dotdot-name", dict(pair_id="../evil")),
+            ("output-dotdot",
+             dict(output_dir=str(self.tmp / "parent" / ".." / "out"))),
+        ]
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            for label, kw in cases:
+                with self.subTest(rule=rule_name, case=label):
+                    args_log = self.tmp / (
+                        "refuse-%s-%s.jsonl" % (rule_name, label))
+                    proc, outputs, log_path, run_dir = self._run(
+                        rule_name, rtype, {"STUB_ARGS": str(args_log)}, **kw)
+                    self.assertNotEqual(
+                        proc.returncode, 0,
+                        "%s %s accepted a '..' runDir component" % (
+                            rule_name, label))
+                    self.assertIn(
+                        "refusing to clear runDir containing a '..' path "
+                        "component", proc.stderr)
+                    # fail-closed: nothing deleted, nothing invoked
+                    self.assertTrue((run_dir / "stale.marker").exists(),
+                                    "refusal must not delete the runDir")
+                    self.assertTrue((run_dir / "runWorkflow.py").exists())
+                    self.assertEqual(log_path.read_text(), "stale-failed-log\n",
+                                     "refusal must not touch the log target")
+                    self.assertFalse(args_log.exists(),
+                                     "config tool must not be invoked")
+
+    def test_dotdot_substring_output_dir_runs_all_rules(self):
+        """Executed accept path: '..' as a substring (not a path component)
+        in output_dir must run the normal guarded cleanup + tools."""
+        weird_out = self.tmp / "cohort..2026"
+        weird_out.mkdir()
+        for rule_name, rtype, tool in MANTA_STRELKA_RULES:
+            with self.subTest(rule=rule_name):
+                args_log = self.tmp / ("accept-%s.jsonl" % rule_name)
+                proc, outputs, log_path, run_dir = self._run(
+                    rule_name, rtype, {"STUB_ARGS": str(args_log)},
+                    output_dir=str(weird_out))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("..", str(run_dir))
+                self.assertNotIn("stale-failed-log", log_path.read_text())
+                log_text = log_path.read_text()
+                self.assertIn("stub %s configured" % tool, log_text)
+                self.assertIn("stub runWorkflow ok", log_text)
                 self.assertFalse((run_dir / "stale.marker").exists())
 
     def test_reverted_fail_closed_guards_are_rejected_and_masked(self):
