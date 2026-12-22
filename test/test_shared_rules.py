@@ -601,8 +601,8 @@ class MantaStrelkaFailClosedTests(unittest.TestCase):
         shell, _ = rule_harness.render_rule(
             rules, rule_name, config=config, pair_id="mini",
             inputs=inputs, outputs=outputs)
-        m = re.search(r"(?m)^rm -rf (\S+)$", shell)
-        self.assertIsNotNone(m, "rule %s lacks runDir cleanup" % rule_name)
+        m = re.search(r'(?m)^RUN_DIR="([^"]+)"$', shell)
+        self.assertIsNotNone(m, "rule %s lacks guarded runDir cleanup" % rule_name)
         return shell, outputs, log_path, Path(m.group(1))
 
     def _run(self, rule_name, run_type, env=None, shell_src=None):

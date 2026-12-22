@@ -37,7 +37,10 @@ resources = { threads = 20 }
 description = "configManta.py whole-genome tumor/normal (upstream WGS call_config_strelka — no --exome/--callRegions, emits somaticSV)"
 shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta"
+case "$RUN_DIR" in */results/vcf/paired/*/Manta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 rm -f {output[2]}
 LOG={output[2]}
 rm -f "$LOG"
@@ -68,7 +71,10 @@ resources = { threads = 8 }
 description = "configureStrelkaGermlineWorkflow on BOTH bams (upstream WGS call_strelka_manta — the WES branch takes the normal only)"
 shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaManta"
+case "$RUN_DIR" in */results/vcf/paired/*/StrelkaManta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 rm -f {output[1]}
 LOG={output[1]}
 rm -f "$LOG"
@@ -116,7 +122,10 @@ resources = { threads = 8 }
 description = "configureStrelkaSomaticWorkflow whole-genome (upstream WGS call_strelka_somatic_manta — no --callRegions)"
 shell = """set -euo pipefail
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/StrelkaSomaticManta"
+case "$RUN_DIR" in */results/vcf/paired/*/StrelkaSomaticManta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 rm -f {output[2]}
 LOG={output[2]}
 rm -f "$LOG"

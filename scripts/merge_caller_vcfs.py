@@ -1,6 +1,6 @@
 # Ported from upstream zyllifeworld/clindet @ 582a9131
 # workflow/common/scripts/merge_caller_vcfs.py (attribution in NOTICE.md),
-# with audit fixes:
+# with the following fixes:
 #   - multiallelic callers are split into one biallelic record per ALT
 #     (alt-specific AD/GT/INFO projection) instead of being silently dropped;
 #   - explicit --param tumor_sample/normal_sample drive sample selection

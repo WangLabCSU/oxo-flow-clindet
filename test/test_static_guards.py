@@ -106,6 +106,112 @@ class StaticGuardMutationTests(unittest.TestCase):
                     ("%s must clear stale/failed/empty logs" % name) in e
                     for e in errs), errs)
 
+    def test_manta_cleanup_safety_mutations_are_caught(self):
+        for name in sorted(check_static.CONFIG_DIR_RULES):
+            with self.subTest(rule=name, mutation="direct-rm"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                m = re.search(r'(?m)^RUN_DIR="([^"]+)"$', src)
+                self.assertIsNotNone(m, name)
+                safe_block = re.search(
+                    r'(?ms)^RUN_DIR="[^"]+"\n'
+                    r'case "\$RUN_DIR" in \*/results/.*?\n'
+                    r'case "\$RUN_DIR" in \*\.\.\*\) .*?\n'
+                    r'rm -rf -- "\$RUN_DIR"$', src)
+                self.assertIsNotNone(safe_block, name)
+                rules[name]["shell"] = src.replace(
+                    safe_block.group(0), "rm -rf " + m.group(1))
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s lacks quoted RUN_DIR cleanup variable" % name) in e or
+                    ("%s uses an unguarded literal rm -rf" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, mutation="no-dotdot-guard"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                mutated = re.sub(
+                    r'(?m)^case "\$RUN_DIR" in \*\.\.\*\) .*\n', "", src)
+                self.assertNotEqual(mutated, src, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s RUN_DIR guard does not reject parent-directory paths" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, mutation="unquoted-rm"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                rules[name]["shell"] = src.replace(
+                    'rm -rf -- "$RUN_DIR"', 'rm -rf $RUN_DIR')
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must clear its runDir via guarded" % name) in e
+                    for e in errs), errs)
+
+    def test_metadata_readme_and_output_tree_guards_catch_regressions(self):
+        import json
+        meta = json.loads((check_static.ROOT / "metadata.json").read_text())
+        rules = copy.deepcopy(check_static.parse_rules())
+        self.assertEqual(check_static.metadata_contract_errors(meta, rules), [])
+        self.assertEqual(check_static.readme_contract_errors(rules), [])
+        self.assertEqual(check_static.outputs_tree_errors(rules), [])
+
+        bad_meta = copy.deepcopy(meta)
+        bad_meta["description"] = bad_meta["description"].replace(
+            "Default WES runs use skip_caveman=false",
+            "Default WES runs use skip_caveman=true")
+        errs = check_static.metadata_contract_errors(bad_meta, rules)
+        self.assertTrue(any("default skip_caveman=false" in e for e in errs), errs)
+        bad_meta = copy.deepcopy(meta)
+        bad_meta["description"] += " bench tx-ubuntu"
+        errs = check_static.metadata_contract_errors(bad_meta, rules)
+        self.assertTrue(any("host/internal jargon" in e for e in errs), errs)
+        bad_meta = copy.deepcopy(meta)
+        bad_meta["installation"]["requirements"] = [
+            r for r in bad_meta["installation"]["requirements"]
+            if not ("conda" in r.lower() and "mamba" in r.lower()
+                    and "PATH" in r)
+        ]
+        errs = check_static.metadata_contract_errors(bad_meta, rules)
+        self.assertTrue(any("conda or mamba on PATH" in e for e in errs), errs)
+        bad_rules = copy.deepcopy(rules)
+        bad_rules["isofox_call"]["block"] = bad_rules["isofox_call"]["block"].replace(
+            'memory = "36000M"', 'memory = "30000M"')
+        errs = check_static.metadata_contract_errors(meta, bad_rules)
+        self.assertTrue(any("headroom" in e for e in errs), errs)
+        errs = check_static.metadata_contract_errors(
+            meta, rules, main_text=(check_static.ROOT / "main.oxoflow").read_text().replace(
+                "skip_caveman = false", "skip_caveman = true"))
+        self.assertTrue(any("skip_caveman = false" in e for e in errs), errs)
+
+        readme = (check_static.ROOT / "README.md").read_text()
+        bad_readme = readme.replace(
+            "## Installation\n\n### Prerequisites: conda or mamba",
+            "## Installation\n\n### Setup")
+        errs = check_static.readme_contract_errors(rules, bad_readme)
+        self.assertTrue(any("conda/mamba Prerequisites" in e for e in errs), errs)
+        bad_readme = readme.replace("[Requirements](#3-requirements)",
+                                    "[Requirements](#requirements)")
+        errs = check_static.readme_contract_errors(rules, bad_readme)
+        self.assertTrue(any("#requirements anchor" in e for e in errs), errs)
+        bad_readme = readme.replace("`target_bed` (required by", "`target_bed` (WES) (required by")
+        errs = check_static.readme_contract_errors(rules, bad_readme)
+        self.assertTrue(any("scope target_bed to WES" in e for e in errs), errs)
+        bad_readme = readme.replace("arriba_blacklist", "arriba_keys")
+        errs = check_static.readme_contract_errors(rules, bad_readme)
+        self.assertTrue(any("arriba_blacklist" in e for e in errs), errs)
+        bad_readme = readme.replace(
+            "│   ├── vcf_norm/paired/{pair_id}/*.vcf   # normalized somatic VCFs\n",
+            "│   ├── vcf_norm/unpaired/{pair_id}/*.vcf # normalized tumor-only VCFs\n"
+            "│   ├── vcf_norm/paired/{pair_id}/*.vcf   # normalized somatic VCFs\n")
+        errs = check_static.outputs_tree_errors(rules, bad_readme)
+        self.assertTrue(any("vcf_norm/unpaired" in e for e in errs), errs)
+        bad_readme = readme.replace(
+            "│   ├── maf/unpaired/{pair_id}/           # tumor-only MAF tail (VEP gate)\n",
+            "│   ├── maf/unpaired/{pair_id}/           # tumor-only MAF tail (VEP gate)\n"
+            "│   ├── maf/rna/{pair_id}/                # RNA MAF tail (VEP gate)\n")
+        errs = check_static.outputs_tree_errors(rules, bad_readme)
+        self.assertTrue(any("maf/rna" in e for e in errs), errs)
+
     def test_cm_call_fail_closed_mutations_are_caught(self):
         rules = copy.deepcopy(check_static.parse_rules())
         src = rules["CM_call"]["shell"]

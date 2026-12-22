@@ -13,7 +13,8 @@ name = "common"
 # ------------------------------------------------- shared reference setup ----
 # All references are indexed ONCE under the output/work tree. No rule writes
 # indexes beside the configured input reference (shared references may be
-# read-only or pre-staged under refdata), and concurrent pair instances only
+# read-only or pre-staged in a shared reference directory), and concurrent
+# pair instances only
 # consume the staged files.
 [[rules]]
 name = "reference_index"
@@ -196,9 +197,9 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{pair_id}-T.sorted.bam" ]
 # upstream mapping.smk declares threads: 30; the port clamps the declared
-# demand to 24 so the rule fits the bench resource budget (--max-threads 24
-# / 8-core host). bwa mem output is invariant to -t, so results are
-# unchanged; the smaller demand only affects scheduling.
+# demand to 24 to fit a 24-thread scheduler allocation. bwa mem output is
+# invariant to -t, so results are unchanged; the smaller demand only
+# affects scheduling.
 resources = { threads = 24 }
 description = "bwa mem -M -R + fixmate + sort for tumor (upstream map_reads; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail
@@ -229,7 +230,7 @@ input = {
     bwt = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.bwt"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/mapped/paired/{pair_id}-NC.sorted.bam" ]
-# threads clamped 30 → 24 for the bench budget (see map_reads_tumor)
+# threads clamped from 30 to 24 for the 24-thread budget (see map_reads_tumor)
 resources = { threads = 24 }
 description = "bwa mem -M -R + fixmate + sort for normal (upstream map_reads; consumes output-staged reference + bwa index)"
 shell = """set -euo pipefail

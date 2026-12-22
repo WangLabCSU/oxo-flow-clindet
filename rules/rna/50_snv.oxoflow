@@ -1,7 +1,7 @@
 # ============================================================================
 # DRAFT — RNA SNV/indel callers (upstream workflow/RNA/rules/SNV.smk +
 # rules/SNV/{Mutect2,freebayes,HaplotypeCaller,Strelka,Lofreq,vardict,varscan2}.smk).
-# NOT yet live-tested. Reviewed against the live-test cycle before finalizing.
+# Not yet validated end-to-end; see the README verified-scope table.
 #
 # All callers run single-sample on the SplitNCigarReads BAM
 # (results/mut/dedup/{pair_id}.split.bam) — RNA has no normal.
@@ -180,7 +180,10 @@ description = "Manta indel candidates on the RNA bam (upstream unpaired_call_con
 shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta"
+case "$RUN_DIR" in */results/mut/vcf/*/Manta) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 LOG={output[0]}
 rm -f "$LOG"
 if ! { configManta.py --tumorBam {input.Tum} --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta --exome --callRegions {input.regions_gz} --referenceFasta {input.ref} && {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Manta/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
@@ -211,7 +214,10 @@ description = "Strelka2 germline workflow on the RNA bam, Manta-driven (upstream
 shell = """set -euo pipefail
 [ -s {input.regions_gz} ] && [ -s {input.regions_tbi} ] || { echo "ERROR: staged target BED index missing: {input.regions_gz}" >&2; exit 1; }
 # config-only tools refuse an existing runDir (stale runWorkflow.py); clear this pair's tool dir only
-rm -rf {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka
+RUN_DIR="{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka"
+case "$RUN_DIR" in */results/mut/vcf/*/Strelka) ;; *) echo "ERROR: refusing to clear unexpected runDir: $RUN_DIR" >&2; exit 1 ;; esac
+case "$RUN_DIR" in *..*) echo "ERROR: refusing to clear runDir containing '..': $RUN_DIR" >&2; exit 1 ;; esac
+rm -rf -- "$RUN_DIR"
 LOG={output[1]}
 rm -f "$LOG"
 if ! { configureStrelkaGermlineWorkflow.py --bam {input.Tum} --referenceFasta {input.ref} --indelCandidates {input.indelcd} --exome --runDir {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka --callRegions {input.regions_gz} && {config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/Strelka/runWorkflow.py -m local -j {effective_threads} -g 4; } >"$LOG" 2>&1; then
@@ -245,7 +251,7 @@ output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id
 resources = { threads = 10 }
 description = "lofreq call-parallel (upstream lofreq_call_up; conda envs/lofreq.yaml carries lofreq 2.1.5, the version actually inside the mislabelled 'lofreq:broken---2.5.1' image)"
 # rm -f first: lofreq refuses to overwrite an existing VCF ("Cowardly
-# refusing to overwrite", hit live on resume re-runs); snakemake deletes
+# refusing to overwrite", observed on resume re-runs); snakemake deletes
 # outputs before re-running, the port must replicate that explicitly.
 shell = """set -euo pipefail
 rm -f {output[0]}
@@ -384,7 +390,7 @@ input = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}
 output = [ "{config.output_dir}/{config.genome_version}/results/mut/vcf/{pair_id}/varscan/varscan2.indel.filter.vcf" ]
 description = "varscan filter on indels (upstream varscan2_filter_indel)"
 # input is a positional array here — {input.indel} never expands (the
-# literal placeholder reached varscan live and hung it on stdin for 7
+# literal placeholder reached varscan and hung it on stdin for 7
 # minutes); positional inputs use {input[0]}.
 shell = """varscan filter {input[0]} --min-reads2 4 --min-var-freq 0.15 --p-value 0.05 --output-file {output[0]}"""
 [rules.environment]

@@ -10,7 +10,7 @@ match the fixture reference and whose sites sit inside the reference
 contig — same role as the arriba mini DBs (documented synthetic fixtures;
 real runs point known_sites1/2 at the real varanno files). The large
 upstream 1000G known-sites VCF is NOT committed to this repo (it is unused
-by the default/bench paths); stage it under refdata for real-data BQSR.
+by the default paths); stage it in a shared reference directory for real-data BQSR.
 
 Outputs (plain VCF, then bgzip + tabix — GATK requires BGZF + .tbi; python's
 gzip module writes non-BGZF streams that tabix rejects):

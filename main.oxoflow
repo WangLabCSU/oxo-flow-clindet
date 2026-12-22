@@ -69,9 +69,9 @@ germ_caller_list = ["strelkamanta", "caveman"]
 # CaVEMan skip gate (default off, matching upstream): the CaVEMan rules use
 # envs/caveman.yaml; cgpCaVEManWrapper/cgpCaVEManPostProcessing/CaVEMan have
 # no bioconda/conda-forge packages and are built from pinned upstream sources
-# by envs/caveman.post-deploy.sh. Hosts that have not run that step (e.g. the
-# live-test bench) can pass skip_caveman = true to drop the CM_* rules and
-# their downstream vcf_norm/vcf2maf/merge consumers from the DAG.
+# by envs/caveman.post-deploy.sh. Hosts that have not run that step can pass
+# skip_caveman = true to drop the CM_* rules and their downstream
+# vcf_norm/vcf2maf/merge consumers from the DAG.
 skip_caveman = false
 # Tumor-only callers (upstream run_params.tumor_only_caller; upstream default
 # is [sage] — needs the custom hmftools container, so the port defaults to
@@ -140,9 +140,9 @@ annotate_beds_file = ""
 # RNA reads are per-pair columns rna_r1/rna_r2 in samplesheet.csv.
 # ---------------------------------------------------------------------------
 rna_gtf = "test/fixtures/refs/annotations/mini_chr21.gtf"
-# SV annotation branch (issue #7; upstream WGS SV rules gate on the sansa
-# software config being present — absent upstream by default, so these are
-# off by default and the port mirrors that with empty keys = zero instances).
+# SV annotation branch (upstream WGS SV rules gate on the sansa software
+# config being present — absent upstream by default, so these are off by
+# default and the port mirrors that with empty keys = zero instances).
 # sansa_db/sansa_g: the sansa annotate -a database and -g gene-model inputs
 # (upstream softwares.sansa[<genome_version>].{db,g}); sansa_call: the
 # binary/invocation (upstream config[softwares][sansa][call]).
@@ -172,7 +172,7 @@ rna_caller_list = ["freebayes", "HaplotypeCaller", "lofreq", "Mutect2", "vardict
 # rna_fusion::TRUST4_setup into trust4_dir under output_dir (or pre-staged
 # there offline); per-pair TRUST4_TBCR rules only read it and depend on the
 # setup stamp. Paths below track the default output_dir / genome_version;
-# override for real runs (stage under BENCH_HOME/refdata).
+# override for real runs (stage under your shared reference directory).
 trust4_enabled = false
 trust4_dir = "mini_test/hg38_chr21/results/ref/TRUST4"
 trust4_ref = "mini_test/hg38_chr21/results/ref/TRUST4/human_IMGT+C.fa"
@@ -180,7 +180,7 @@ trust4_f = "mini_test/hg38_chr21/results/ref/TRUST4/hg38_bcrtcr.fa"
 # Arriba databases (upstream softwares_params[genome].arriba.database).
 # Mini-test: blacklist + mini known_fusions/protein_domains/cytobands are
 # local files matching the 922 bp fixture reference (the whole-genome DBs
-# shipped in envs/arriba.yaml fail to parse against it, observed live).
+# shipped in envs/arriba.yaml fail to parse against it, observed in testing).
 # Real hg38 runs point these keys at the conda package's database directory
 # ($CONDA_PREFIX/var/lib/arriba/blacklist_hg38_GRCh38_v2.4.0.tsv.gz,
 # known_fusions_hg38_GRCh38_v2.4.0.tsv.gz,
@@ -194,6 +194,8 @@ arriba_cytobands = "test/fixtures/refs/annotations/arriba_cytobands_mini.tsv"
 # hmf_pipeline_resources tree, not shipped in the mini-test)
 hmftools_ensembl_data_dir = ""
 sage_ref_genome_version = "38"
+# isofox JVM max heap; isofox_call declares 36000M total allocation so
+# metaspace/native overhead fits alongside the 30000 MB heap.
 isofox_mem_mb = 30000
 
 # ---------------------------------------------------------------------------

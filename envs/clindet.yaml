@@ -1,15 +1,13 @@
-# Ported from upstream envs/clindet.yaml (snakemake plugins dropped — the
-# port runs natively under oxo-flow). Live-audit fix: every direct dependency
-# is pinned to the exact versions in the live-verified 2026-12 environment
-# (clindet-4b75028d on the bench host) and the full linux-64 transitive closure
-# is pinned to exact builds (2026-12-20 solve), so a rebuild is reproducible.
+# Ported from upstream envs/clindet.yaml (snakemake plugins dropped; the
+# port runs natively under oxo-flow). Every direct dependency is pinned to
+# an exact version and the full linux-64 transitive closure is pinned to
+# exact builds (2026-12-20 solve), so a rebuild is reproducible.
 name: clindet
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  # G1 audit remediation (2026-12-20): full linux-64 conda closure
-  # pinned to exact channel::name=version=build from a conda dry-run
+  # Pinned to exact channel::name=version=build from a conda dry-run
   # solve over the declared channels; direct dependencies first.
   # Original dependency notes:
   # upstream env lacks cyvcf2 although its delly2bnd rule (WGS SV, conda

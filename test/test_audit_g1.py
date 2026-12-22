@@ -253,6 +253,103 @@ class PlanAuditTests(unittest.TestCase):
             self.assertTrue(all(i["status"] == "run" for i in hits),
                             "%s not enabled: %r" % (base, [i["lines"][0] for i in hits]))
 
+    def test_default_wes_caveman_is_on_and_skip_caveman_gate_executes(self):
+        proc = run_plan(ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        insts = parse_plan(proc.stdout)
+        for base in ("CM_cnv", "CM_call", "CM_flag", "CM_germ_flag"):
+            hits = matching(insts, base)
+            self.assertTrue(hits, "%s missing from default WES plan" % base)
+            self.assertTrue(all(i["status"] == "run" for i in hits),
+                            "%s not scheduled by default: %r" % (
+                                base, [i["lines"][0] for i in hits]))
+        for base in ("merge_paired_maf", "merge_paired_germ_maf",
+                     "merge_paired_germ_maf_no_caveman", "run_cancer_report"):
+            self.assertFalse(any(i["status"] == "run" for i in matching(insts, base)),
+                             "%s scheduled while vep_cache_ready=false" % base)
+        proc_skip = run_plan(ROOT, ["--arg", "skip_caveman=true"])
+        self.assertEqual(proc_skip.returncode, 0, proc_skip.stdout)
+        insts_skip = parse_plan(proc_skip.stdout)
+        for base in ("CM_cnv", "CM_call", "CM_flag", "CM_germ_flag",
+                     "vcf_norm_germline_caveman", "vcf2maf_germ_caveman"):
+            self.assertFalse(any(i["status"] == "run" for i in matching(insts_skip, base)),
+                             "%s scheduled with skip_caveman=true" % base)
+        for base in ("vcf_norm_germline_strelkamanta", "merge_strelka_manta"):
+            self.assertTrue(any(i["status"] == "run" for i in matching(insts_skip, base)),
+                            "%s missing with skip_caveman=true" % base)
+        self.assertFalse(any("merge_paired_germ_maf" in i["name"] for i in insts_skip),
+                         "germline MAF merge scheduled while vep_cache_ready=false")
+
+    def test_vep_cache_ready_gate_executes_companion_branches(self):
+        proc = run_plan(ROOT, ["--arg", "vep_cache_ready=true"])
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        insts = parse_plan(proc.stdout)
+        for base in ("merge_paired_maf", "merge_paired_germ_maf",
+                     "flag_mutation_pairead_maf", "run_cancer_report",
+                     "vcf2maf_germ_caveman", "vcf2maf_germ_strelkamanta"):
+            self.assertTrue(any(i["status"] == "run" for i in matching(insts, base)),
+                            "%s missing with vep_cache_ready=true" % base)
+        self.assertFalse(any("merge_paired_germ_maf_no_caveman" in i["name"] for i in insts),
+                         "no-caveman companion scheduled while skip_caveman=false")
+        proc_both = run_plan(ROOT, ["--arg", "vep_cache_ready=true",
+                                    "--arg", "skip_caveman=true"])
+        self.assertEqual(proc_both.returncode, 0, proc_both.stdout)
+        insts_both = parse_plan(proc_both.stdout)
+        for base in ("merge_paired_maf", "merge_paired_germ_maf_no_caveman",
+                     "flag_mutation_pairead_maf", "run_cancer_report"):
+            self.assertTrue(any(i["status"] == "run" for i in matching(insts_both, base)),
+                            "%s missing with vep_cache_ready=true+skip_caveman=true" % base)
+        self.assertFalse(any(i["name"] == "merge_paired_germ_maf_mini"
+                             for i in insts_both),
+                         "caveman germline MAF merge scheduled with skip_caveman=true")
+        for base in ("CM_cnv", "CM_call", "CM_flag", "CM_germ_flag",
+                     "vcf2maf_germ_caveman"):
+            self.assertFalse(any(i["status"] == "run" for i in matching(insts_both, base)),
+                             "%s scheduled with skip_caveman=true" % base)
+
+    def test_absolute_output_dir_passes_shell_safety_all_run_types(self):
+        with tempfile.TemporaryDirectory(prefix="clindet-abs-out-") as tmp:
+            out_dir = os.path.join(tmp, "abs-output")
+            for rtype in ("wes", "wgs", "rna"):
+                with self.subTest(run_type=rtype):
+                    proc = run_plan(ROOT, [
+                        "--arg", "run_type=" + rtype,
+                        "--arg", "output_dir=" + out_dir,
+                        "--arg", "skip_caveman=true",
+                    ])
+                    self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
+                    self.assertNotIn("E011", proc.stdout)
+                    self.assertNotIn("dangerous recursive deletion", proc.stdout)
+                    self.assertRegex(proc.stdout, r"would (execute|run:)")
+            # VEP/MAF/case-report branch shells also pass with absolute output.
+            proc_vep = run_plan(ROOT, [
+                "--arg", "vep_cache_ready=true",
+                "--arg", "output_dir=" + out_dir,
+                "--arg", "skip_caveman=true",
+            ])
+            self.assertEqual(proc_vep.returncode, 0, proc_vep.stdout[-2000:])
+            self.assertNotIn("E011", proc_vep.stdout)
+            # README own-data example override shape (absolute output_dir,
+            # fixture references overridden explicitly) also passes dry-run.
+            fixtures = ROOT / "test/fixtures"
+            refs = fixtures / "refs"
+            proc = run_plan(ROOT, [
+                "--arg", "run_type=wes",
+                "--arg", "output_dir=" + out_dir,
+                "--arg", "genome_version=hg38_chr21",
+                "--arg", "reference=" + str(refs / "sequence/Homo_sapiens_assembly38_chr21.fasta"),
+                "--arg", "reference_dict=" + str(refs / "sequence/Homo_sapiens_assembly38_chr21.dict"),
+                "--arg", "target_bed=" + str(fixtures / "bed/exome_target_hg38_chr21.bed"),
+                "--arg", "dbsnp=" + str(refs / "annotations/dbsnp_146.hg38_chr21.vcf.gz"),
+                "--arg", "dbsnp_indel=" + str(refs / "annotations/Mills_and_1000G_gold_standard.indels.hg38_chr21.vcf.gz"),
+                "--arg", "dbsnp_gz=" + str(refs / "annotations/dbsnp_146.hg38_chr21.vcf.gz"),
+                "--arg", "mutect2_vcf=" + str(refs / "annotations/gnomAD.r2.1.1.GRCh38.PASS.AC.AF.only_chr21.vcf.gz"),
+                "--arg", "mutect2_germline_vcf=" + str(refs / "annotations/gnomAD.r2.1.1.GRCh38.PASS.AC.AF.only_chr21.vcf.gz"),
+                "--arg", "skip_caveman=true",
+            ])
+            self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
+            self.assertNotIn("E011", proc.stdout)
+
     def test_old_ungated_rna_logic_fails_default_plan_guard(self):
         tmp = tempfile.mkdtemp(prefix="clindet-g1-rna-mut-")
         self.addCleanup(shutil.rmtree, tmp, True)

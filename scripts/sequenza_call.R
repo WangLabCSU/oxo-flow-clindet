@@ -5,8 +5,7 @@
 # standard sequenza call step (sequenza.extract -> fit -> results, the same
 # three-step API the upstream intended), writing the same
 # {sample}_segments.txt output the upstream wrapper targets.
-# Version-compat shim (live-verified on tx-ubuntu, r-sequenza 3.0.0 +
-# iotools 0.3.5): sequenza's gc.sample.stats calls
+# Version-compat shim (r-sequenza 3.0.0 + iotools 0.3.5): sequenza's gc.sample.stats calls
 #   chunk.apply(input=..., FUN=..., CH.MAX.SIZE=..., parallel = <n>)
 # but the chunk.apply it resolves is iotools::chunk.apply, whose parallelism
 # argument is named CH.PARALLEL. The stray `parallel` therefore lands in
@@ -17,7 +16,7 @@
 # importFrom(iotools, chunk.apply) binding resolves to the shim under both
 # lazy and copy import semantics. Real-data runs take this identical path —
 # it is a version bug, not a mini-fixture accommodation.
-# Fail-closed audit fix: fit/result failures exit nonzero unless
+# Fail-closed behavior: fit/result failures exit nonzero unless
 # cnv_fixture_fallback=TRUE and the error matches a documented degenerate
 # mini-fixture signature; stale outputs and notes are cleared first.
 source("scripts/cnv_utils.R")

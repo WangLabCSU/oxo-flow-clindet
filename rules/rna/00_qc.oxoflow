@@ -1,6 +1,6 @@
 # ============================================================================
-# DRAFT — RNA QC rules (upstream workflow/RNA/rules/qc.smk). NOT yet
-# live-tested. Reviewed against the live-test cycle before finalizing.
+# DRAFT — RNA QC rules (upstream workflow/RNA/rules/qc.smk). Not yet
+# validated end-to-end; see the README verified-scope table.
 #
 # Upstream rule: fastp_trim, single-sample (RNA has no tumor/normal split).
 # The port's {pair_id} wildcard plays upstream's {sample} (RNA samplesheet
@@ -41,7 +41,7 @@
 #   vep_species, ncbi_build, vep_cache_ready, pair_ids.
 #
 # Env specs exist in envs/ (rsem, hmftools, arriba, clindet, clindet_vep, ...);
-# the RNA tree remains a draft and is not part of the default bench run.
+# the RNA tree remains a draft and is not part of the default WES run.
 # ============================================================================
 
 [workflow]

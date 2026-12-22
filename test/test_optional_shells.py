@@ -268,5 +268,125 @@ class FreecConfigTests(BaseShellTest):
         self.assertIn("maxThreads = 6", text)
 
 
+STUB_RScript_WRITE = r'''#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+log = os.environ.get("STUB_ARGS")
+if log:
+    with open(log, "a") as fh:
+        fh.write(json.dumps(args) + "\n")
+if os.environ.get("STUB_FAIL") == "1":
+    sys.stderr.write("Rscript forced failure\n"); sys.exit(1)
+out = None
+if "--output" in args:
+    i = args.index("--output")
+    if i + 2 < len(args):
+        out = args[i + 2]
+elif "--param" in args:
+    for i, a in enumerate(args):
+        if a == "--param" and i + 2 < len(args) and args[i + 1] == "output_file":
+            out = args[i + 2]
+            break
+if not out:
+    sys.stderr.write("stub Rscript could not locate output path: %r\n" % args)
+    sys.exit(2)
+os.makedirs(os.path.dirname(out), exist_ok=True)
+if os.environ.get("STUB_EMPTY") == "1":
+    open(out, "w").write("")
+else:
+    open(out, "w").write(os.environ.get("STUB_CONTENT", "stub-output\n"))
+'''
+
+
+class MafMergeAndReportShellTests(BaseShellTest):
+    MERGES = [
+        ("merge_paired_maf", "results/maf/paired/mini/merge/mini.maf",
+         "results/maf/paired/mini", 2),
+        ("merge_unpaired_maf", "results/maf/unpaired/mini/merge/mini.maf",
+         "results/maf/unpaired/mini", 2),
+        ("merge_paired_germ_maf", "results/maf_germline/paired/mini/merge/mini.maf",
+         "results/maf_germline/paired/mini", 2),
+        ("merge_paired_germ_maf_no_caveman",
+         "results/maf_germline/paired/mini/merge/mini.maf",
+         "results/maf_germline/paired/mini", 1),
+        ("merge_rna_maf", "results/mut/maf/mini/merge/mini.maf",
+         "results/mut/maf/mini", 2),
+    ]
+
+    def setUp(self):
+        super().setUp()
+        rule_harness.write_stub(self.stub, "Rscript", STUB_RScript_WRITE)
+
+    def test_maf_merge_shells_execute_with_stale_and_failure_checks(self):
+        for i, (name, out_rel, dir_rel, ninputs) in enumerate(self.MERGES):
+            with self.subTest(rule=name):
+                mafs = [self.make_input("in/%s/%s.maf" % (name, j), "maf-%d\n" % j)
+                        for j in range(ninputs)]
+                inputs = {("maf%d" % (j + 1)): str(path)
+                          for j, path in enumerate(mafs)}
+                out = self.out / self.genome / out_rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text("stale\n")
+                log = self.tmp / ("%s.jsonl" % name)
+                proc = self.run_rule(name, inputs, [str(out)],
+                                     env={"STUB_ARGS": str(log),
+                                          "STUB_CONTENT": "merged-%d\n" % i})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(out.read_text(), "merged-%d\n" % i)
+                args = json.loads(log.read_text().splitlines()[-1])
+                self.assertIn("scripts/merge_maf.R", args)
+                pidx = args.index("--param")
+                self.assertEqual(args[pidx + 1], "dir")
+                self.assertEqual(args[pidx + 2],
+                                 str(self.out / self.genome / dir_rel))
+                for path in mafs:
+                    self.assertIn(str(path), args)
+                # rerun replaces stale; failure clears stale and fails closed
+                out.write_text("stale-2\n")
+                proc = self.run_rule(name, inputs, [str(out)],
+                                     env={"STUB_ARGS": str(log),
+                                          "STUB_FAIL": "1"})
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("Rscript forced failure", proc.stderr)
+                self.assertFalse(out.exists())
+
+    def test_run_cancer_report_shell_executes_and_fails_closed(self):
+        maf = self.make_input("in/somatic.maf", "maf\n")
+        rmd = self.make_input("in/main.Rmd", "rmd\n")
+        panel = self.make_input("in/somatic_panel.tsv", "panel\n")
+        out = (self.out / self.genome /
+               "results/report/mini/mini_cancer_report.html")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("stale\n")
+        log = self.tmp / "report.jsonl"
+        inputs = {"somatic_mut_maf": str(maf), "rmd_file": str(rmd),
+                  "af_keygenes": str(panel)}
+        proc = self.run_rule("run_cancer_report", inputs, [str(out)],
+                             env={"STUB_ARGS": str(log),
+                                  "STUB_CONTENT": "<html>report</html>\n"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(out.read_text(), "<html>report</html>\n")
+        args = json.loads(log.read_text().splitlines()[-1])
+        self.assertIn("scripts/rmd.R", args)
+        self.assertEqual(args[args.index("report_rmd") + 1], str(rmd))
+        self.assertEqual(args[args.index("output_file") + 1], str(out))
+        self.assertEqual(args[args.index("af_keygenes") + 1], str(panel))
+        self.assertEqual(args[args.index("genome_version") + 1], "hg38_chr21")
+        self.assertEqual(args[args.index("tumor_name") + 1], "mini")
+        self.assertEqual(args[args.index("somatic_mut_maf") + 1], str(maf))
+        # rerun replaces stale; failure and empty report fail closed
+        out.write_text("stale-2\n")
+        proc = self.run_rule("run_cancer_report", inputs, [str(out)],
+                             env={"STUB_ARGS": str(log), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(out.exists())
+        out.write_text("stale-3\n")
+        proc = self.run_rule("run_cancer_report", inputs, [str(out)],
+                             env={"STUB_ARGS": str(log), "STUB_EMPTY": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("produced no report", proc.stderr)
+        self.assertFalse(out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

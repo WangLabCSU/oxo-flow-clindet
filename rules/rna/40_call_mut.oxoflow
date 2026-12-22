@@ -1,6 +1,6 @@
 # ============================================================================
 # DRAFT — RNA mutation-calling prep (upstream workflow/RNA/rules/call_mut_GATK.smk).
-# NOT yet live-tested. Reviewed against the live-test cycle before finalizing.
+# Not yet validated end-to-end; see the README verified-scope table.
 #
 # Upstream RNA/Snakefile hardcodes `redup = False`, which selects the link_bam
 # (symlink) branch — the GATK MarkDuplicates branch (redup=True) never parses
@@ -41,7 +41,7 @@ output = {
 resources = { threads = 1 }
 description = "symlink STAR-mut BAM as the dedup BAM (upstream link_bam, redup=False branch)"
 # ln -sf: idempotent re-runs (upstream uses plain ln -s, which fails when
-# the symlink already exists — observed live on resume after STAR re-ran)
+# the symlink already exists — observed on resume after STAR re-ran)
 shell = """set -euo pipefail
 ln -sf $(realpath {input.bam}) {output.bam}
 ln -sf $(realpath {input.bai}) {output.bai}"""
