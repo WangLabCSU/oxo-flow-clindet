@@ -751,4 +751,6 @@ class FlagMutationRnaTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # verbosity=2 keeps every skip reason visible in CI logs (e.g. the
+    # real-package gate below), so skipped coverage cannot hide silently.
+    unittest.main(verbosity=2)

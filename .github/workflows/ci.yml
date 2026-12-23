@@ -20,15 +20,20 @@ jobs:
           sudo mv oxo-flow /usr/local/bin/
           oxo-flow --version
 
-      - name: Install runtime test dependencies (pysam, R)
+      - name: Install runtime test dependencies (pysam, R, flag-package closure)
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install pysam
-          if ! command -v Rscript >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq r-base-core
-          fi
+          # Exact package set probed by _has_flag_packages() in
+          # test/test_audit_g1.py (scripts/flag_mutation_maf.R library calls).
+          # Fail-closed: a missing package fails here instead of leaving the
+          # real-package mutation test skipped.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends r-base-core \
+            r-cran-data.table r-bioc-genomicranges r-bioc-iranges \
+            r-bioc-rtracklayer r-bioc-genomeinfodb
           Rscript --version
+          Rscript -e 'pkgs <- c("data.table","GenomicRanges","IRanges","rtracklayer","GenomeInfoDb"); ok <- all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)); cat("flag-package probe:", if (ok) "all present" else "MISSING", "\n"); quit(status=if (ok) 0 else 1)'
 
       # run.sh covers the run_type loop (default-wes / wgs / rna dry-runs);
       # run_rna.sh adds the RNA default-stage targeted dry-run.
