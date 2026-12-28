@@ -399,13 +399,24 @@ class MafMergeAndReportShellTests(BaseShellTest):
         maf = self.make_input("in/somatic.maf", "maf\n")
         rmd = self.make_input("in/main.Rmd", "rmd\n")
         panel = self.make_input("in/somatic_panel.tsv", "panel\n")
+        gender = self.make_input(
+            "in/mini-gender.tsv",
+            "#file\tgender\treads_chry\treads_chrx\tratio_chry_chrx\n"
+            "mini-NC.bam\tmale\t4123\t124\t33.25\n")
+        mapqc_t = self.make_input(
+            "in/mini_T_mapqc.txt", "mapped read percentage: 98.75\n")
+        mapqc_n = self.make_input(
+            "in/mini_NC_mapqc.txt", "mapped read percentage: 99.10\n")
         out = (self.out / self.genome /
                "results/report/mini/mini_cancer_report.html")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text("stale\n")
         log = self.tmp / "report.jsonl"
         inputs = {"somatic_mut_maf": str(maf), "rmd_file": str(rmd),
-                  "af_keygenes": str(panel)}
+                  "af_keygenes": str(panel),
+                  "ngs_bit_sample_gender": str(gender),
+                  "ngs_bit_mapqc_tumor": str(mapqc_t),
+                  "ngs_bit_mapqc_normal": str(mapqc_n)}
         proc = self.run_rule("run_cancer_report", inputs, [str(out)],
                              env={"STUB_ARGS": str(log),
                                   "STUB_CONTENT": "<html>report</html>\n"})
@@ -419,6 +430,12 @@ class MafMergeAndReportShellTests(BaseShellTest):
         self.assertEqual(args[args.index("genome_version") + 1], "hg38_chr21")
         self.assertEqual(args[args.index("tumor_name") + 1], "mini")
         self.assertEqual(args[args.index("somatic_mut_maf") + 1], str(maf))
+        self.assertEqual(args[args.index("ngs_bit_sample_gender") + 1],
+                         str(gender))
+        self.assertEqual(args[args.index("ngs_bit_mapqc_tumor") + 1],
+                         str(mapqc_t))
+        self.assertEqual(args[args.index("ngs_bit_mapqc_normal") + 1],
+                         str(mapqc_n))
         # rerun replaces stale; failure and empty report fail closed
         out.write_text("stale-2\n")
         proc = self.run_rule("run_cancer_report", inputs, [str(out)],

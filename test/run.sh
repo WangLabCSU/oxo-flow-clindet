@@ -28,8 +28,8 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # Executed offline regression suites (stubbed external tool boundaries):
 # merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
 # reference/target-BED staging, RNA STAR/TRUST4, optional WGS/SV/CaVEMan,
-# optional RNA/vcf2maf, opt-in BQSR/Sequenza, Mutect2 PoN contract, and static
-# guard mutations.
+# optional RNA/vcf2maf, opt-in BQSR/Sequenza, ngs-bits QC, Mutect2 PoN
+# contract, and static guard mutations.
 "$PY" test/test_merge_and_rename.py
 "$PY" test/test_static_guards.py
 "$PY" test/test_shared_rules.py
@@ -41,6 +41,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/test_optional_rna.py
 "$PY" test/test_optional_shells.py
 "$PY" test/test_pon_contract.py
+"$PY" test/test_ngs_bit.py
 "$PY" test/test_audit_g1.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static

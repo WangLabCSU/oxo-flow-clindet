@@ -471,6 +471,8 @@ All paths below are relative to
 │   ├── dedup/unpaired/{pair_id}-T.sorted.{bam,bai}
 │   ├── recal/                            # BQSR tables (recal_bqsr=true) or symlinks
 │   ├── qc/dedup/paired/{pair_id}-{T,NC}.metrics.txt
+│   ├── qc/ngs_bit/{pair_id}-gender.tsv            # paired SampleGender (WES/WGS)
+│   ├── qc/ngs_bit/paired/{pair_id}/{pair_id}_{T,NC}_mapqc.txt  # paired MappingQC (WES/WGS)
 │   ├── qc/dedup/unpaired/{pair_id}-T.metrics.txt
 │   ├── vcf/paired/{pair_id}/*.vcf        # per-caller raw VCFs (paired WES/WGS)
 │   ├── vcf/unpaired/{pair_id}/*.vcf      # tumor-only caller VCFs
@@ -505,6 +507,7 @@ All paths below are relative to
 | CaVEMan (`CM_cnv`/`CM_call`/`CM_flag`/`CM_germ_flag` + germline norm/vcf2maf/merge) | **On by default**; needs `envs/caveman.post-deploy.sh` | Run post-deploy once, or pass `--arg skip_caveman=true` to skip it (merge uses `merge_paired_germ_maf_no_caveman`) |
 | BQSR (`recal_bqsr`) | Off | `--arg recal_bqsr=true` with `known_sites1/2` |
 | VEP / vcf2maf MAFs, MAF merge, mutation flagging, cancer report | **Off** (`vep_cache_ready=false`) | Stage the VEP cache and `--arg vep_cache_ready=true` (and `vep_data`, etc.) |
+| ngs-bits assay QC (`ngs_bit_sample_gender`, `ngs_bit_mapping_tumor`/`_normal`) | **On** for paired WES/WGS | Default when a normal is present; consumed by the cancer report when it renders |
 | CNV subset (freec/sequenza/exomedepth/ASCAT) | Off | `--arg cnv_enabled=true` plus the CNV reference keys; paired pairs run the paired subset, tumor-only WES pairs run Control-FREEC (pair-level `wildcard.control` gate; WGS unpaired not wired) |
 | WGS callers/SV | Only with `run_type=wgs` | `--arg run_type=wgs` |
 | RNA fusion/expression (`arriba`, optional RSEM/kallisto/salmon/isofox/TRUST4) | Only with `run_type=rna` | `--arg run_type=rna` plus the matching index/reference keys |
@@ -637,7 +640,7 @@ bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage d
 `test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
 `PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
-(offline static assertions: metadata scope matches the 203 rule names,
+(offline static assertions: metadata scope matches the 206 rule names,
 README prerequisites/output-tree/metadata consistency and internal anchors,
 guarded Manta/Strelka runDir cleanup, isofox memory headroom,
 per-rule Java scratch dirs, strict shell guards/validations,
@@ -714,7 +717,14 @@ boundaries:
   `unpair_freec_config` (WES forceGC=1, no `[control]`, stale cleanup),
   all five MAF
   merge shells (with failure/stale-output checks), and `run_cancer_report`
-  (stub Rscript boundary, argument/numeric-output/failure/empty-output checks).
+  (stub Rscript boundary, argument/numeric-output/failure/empty-output checks,
+  including the ngs-bits assay QC parameters).
+- `test/test_ngs_bit.py` — executed paired ngs-bits QC rule shells:
+  SampleGender (normal-BAM-only input, exact args, header/data-row and numeric
+  ratio assertions) and MappingQC tumor/normal (exact args, TMPDIR/scratch
+  cleanup, numeric metric assertions), with rerun/stale replacement,
+  preflight missing BAM index/reference index/BED failures, tool-failure
+  diagnostics, malformed-output rejection, and read-only input checks.
 - `test/test_static_guards.py` — mutation tests for every guard family in
   the static guard checker (each representative mutation must make the guard
   checker fail with the expected diagnostic).
@@ -757,6 +767,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 | Default WES paired + tumor-only with CaVEMan skipped (`skip_caveman=true`, `vep_cache_ready=false`) | Previously validated end-to-end on the mini fixture (67 rules, exit 0) with an earlier engine; current CI runs validate/lint/dry-run plus executed offline suites | Covers BAM processing, callers, normalization, VCF merge, MultiQC. Historical record: [docs/verification.md](docs/verification.md). |
 | CaVEMan (`CM_*`) | Default-on; executed `CM_call`/`CM_flag`/`CM_germ_flag` rule shells, `CM_cnv` empty-bed output, and dry-run gate branches (default-on and `skip_caveman=true`) offline; requires `envs/caveman.post-deploy.sh` for an end-to-end run | On by default; opt out with `skip_caveman=true` |
 | VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
+| ngs-bits assay QC (`ngs_bit_sample_gender`, `ngs_bit_mapping_tumor`/`_normal`) | Executed offline rule shells (stub tool boundary) with numeric, rerun/failure and cleanup assertions; real SampleGender/MappingQC entry points probed in a temp ngs-bits 2025_12 conda env | Paired WES/WGS; wired as report inputs; envs/ngs_bit.yaml exact closure |
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline (paired subset + tumor-only WES Control-FREEC config/call/plot); fail-closed fallback only with explicit provenance for the mini fixture | Off by default; pair-level gates: paired subset vs tumor-only Control-FREEC; unpaired purple excluded |
 | Mutect2 PoN contract | Executed `test/test_pon_contract.py` across all four Mutect2 rules with stubs (no-PoN, `pon` fallback/precedence, `.tbi`/`.csi`, missing/empty/unindexed fail-fast, failure/headerless output) | PoN is user-supplied; the upstream PoN build chain is D-class excluded |

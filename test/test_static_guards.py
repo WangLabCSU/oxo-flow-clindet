@@ -890,6 +890,145 @@ class StaticGuardMutationTests(unittest.TestCase):
             self.assertTrue(any(
                 "all_sv must include the LUMPY SVTyper VCF" in e for e in errs), errs)
 
+    def test_ngs_bit_port_guards_are_caught(self):
+        gate = ("(config.run_type == 'wes' || config.run_type == 'wgs') "
+                "&& wildcard.control != ''")
+        # paired WES/WGS gate, exact env, scratch setup/trap, stale cleanup
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_sample_gender"]["block"] = rules[
+            "ngs_bit_sample_gender"]["block"].replace(gate, "true")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_sample_gender must gate on paired WES/WGS" in e for e in errs),
+            errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_tumor"]["block"] = rules[
+            "ngs_bit_mapping_tumor"]["block"].replace(
+                'conda = "envs/ngs_bit.yaml"', 'conda = "envs/clindet.yaml"')
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_tumor must use the exact-pin envs/ngs_bit.yaml" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_sample_gender"]["shell"] = rules[
+            "ngs_bit_sample_gender"]["shell"].replace(
+                'SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ngs_bit_sample_gender.{pair_id}.XXXXXX") || exit 1',
+                'SCRATCH="$TMPDIR"')
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_sample_gender lacks per-rule/per-pair scratch setup" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_normal"]["shell"] = rules[
+            "ngs_bit_mapping_normal"]["shell"].replace(
+                "trap 'rm -rf \"$SCRATCH\"' EXIT", ":")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_normal lacks scratch cleanup trap" in e for e in errs),
+            errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_sample_gender"]["shell"] = rules[
+            "ngs_bit_sample_gender"]["shell"].replace("rm -f {output[0]}", ":")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_sample_gender must clear stale output before running the tool"
+            in e for e in errs), errs)
+
+        # SampleGender normal-only input, exact args, header/data validation
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_sample_gender"]["block"] = rules[
+            "ngs_bit_sample_gender"]["block"].replace(
+                "{pair_id}-NC.bam", "{pair_id}-T.bam")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_sample_gender must consume only the paired normal BAM" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_sample_gender"]["shell"] = rules[
+            "ngs_bit_sample_gender"]["shell"].replace(
+                'SampleGender -in {input.bam} -method xy -out "$SCRATCH/gender.tsv"',
+                'SampleGender -in {input.bam} -out "$SCRATCH/gender.tsv"')
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_sample_gender must run SampleGender -in <NC> -method xy" in e
+            for e in errs), errs)
+        for old, new in (("grep -q '^#file'", "true"),
+                         ("grep -q '^[^#]'", "true")):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["ngs_bit_sample_gender"]["shell"] = rules[
+                "ngs_bit_sample_gender"]["shell"].replace(old, new)
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "ngs_bit_sample_gender must validate header and data row" in e
+                for e in errs), errs)
+
+        # MappingQC paths, inputs, args, preflights, output validation
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_tumor"]["block"] = rules[
+            "ngs_bit_mapping_tumor"]["block"].replace(
+                "_T_mapqc.txt", "_tumor_mapqc.txt")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_tumor output path must match upstream" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_normal"]["block"] = rules[
+            "ngs_bit_mapping_normal"]["block"].replace(
+                "results/recal/paired/{pair_id}-NC.bam.bai",
+                "results/alignment/paired/{pair_id}-NC.bam.bai")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_normal must declare the paired NC BAM index input" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_tumor"]["shell"] = rules[
+            "ngs_bit_mapping_tumor"]["shell"].replace(
+                "MappingQC -in {input.bam} -roi {input.bed} -txt -ref {input.ref} -out \"$SCRATCH/mapqc.txt\"",
+                "MappingQC -in {input.bam} -roi {input.bed} -ref {input.ref} -out \"$SCRATCH/mapqc.txt\"")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_tumor must run MappingQC with the upstream flags" in e
+            for e in errs), errs)
+        for key, needle in (
+            ("bai", "ngs_bit_mapping_tumor must preflight-check input.bai and fail closed"),
+            ("ref_fai", "ngs_bit_mapping_normal must preflight-check input.ref_fai and fail closed"),
+            ("bed", "ngs_bit_mapping_normal must preflight-check input.bed and fail closed"),
+        ):
+            rule = ("ngs_bit_mapping_tumor" if key == "bai"
+                    else "ngs_bit_mapping_normal")
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules[rule]["shell"] = rules[rule]["shell"].replace(
+                "[ -s {input.%s} ]" % key, ":")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(needle in e for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["ngs_bit_mapping_normal"]["shell"] = rules[
+            "ngs_bit_mapping_normal"]["shell"].replace(
+                "grep -q '^mapped read percentage:'", "true")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "ngs_bit_mapping_normal must validate MappingQC output metrics" in e
+            for e in errs), errs)
+
+        # report rule wires the QC inputs as --param values
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["run_cancer_report"]["block"] = rules[
+            "run_cancer_report"]["block"].replace(
+                "ngs_bit_sample_gender = \"{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/{pair_id}-gender.tsv\",",
+                "")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "run_cancer_report must declare ngs_bit_sample_gender input" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["run_cancer_report"]["shell"] = rules[
+            "run_cancer_report"]["shell"].replace(
+                "--param ngs_bit_mapqc_tumor {input.ngs_bit_mapqc_tumor}",
+                "--param mapqc_tumor {input.ngs_bit_mapqc_tumor}")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "run_cancer_report must pass --param ngs_bit_mapqc_tumor" in e
+            for e in errs), errs)
 
 if __name__ == "__main__":
     unittest.main()

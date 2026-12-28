@@ -35,6 +35,15 @@ rules. Executed offline tests cover config generation, success numerics,
 fail-closed errors, fallback and rerun cleanup; static mutation tests verify
 the pair-level gate and config contract.
 
+## ngs-bits QC branch
+
+`ngs_bit_sample_gender` and `ngs_bit_mapping_tumor`/`_normal` were added with
+executed offline rule-shell tests (stubbed SampleGender/MappingQC boundaries,
+numeric output assertions, rerun/stale, failure and malformed-output branches)
+and a real temporary ngs-bits 2025_12 conda environment probe confirming both
+CLIs run and emit the expected formats. Full end-to-end paired WES/WGS runs
+with the real tools are not part of the offline CI gate.
+
 ## Earlier branch notes
 
 The opt-in BQSR/CNV, WGS and RNA trees were exercised on earlier
