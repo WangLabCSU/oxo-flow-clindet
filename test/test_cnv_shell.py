@@ -57,6 +57,10 @@ open(os.environ["STUB_R_PLOT"], "w").write("png-bytes\n")
 
 
 class FreecRuleTests(unittest.TestCase):
+    CALL_RULE = "freec_call_paired"
+    PLOT_RULE = "plot_freec"
+    CNV_SUBDIR = "paired"
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="clindet-freec-"))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
@@ -68,7 +72,7 @@ class FreecRuleTests(unittest.TestCase):
         self.genome = "hg38_chr21"
         self.pair = "mini"
         self.pair_dir = (self.out / self.genome /
-                         "results/cnv/paired/freec" / self.pair)
+                         ("results/cnv/%s/freec" % self.CNV_SUBDIR) / self.pair)
         self.outputs = [
             self.pair_dir / (self.pair + "-T.bam_ratio.txt"),
             self.pair_dir / (self.pair + "-T.bam_info.txt"),
@@ -81,7 +85,7 @@ class FreecRuleTests(unittest.TestCase):
 
     def _run_freec(self, mode, fallback=False):
         shell, _ = rule_harness.render_rule(
-            self.rules, "freec_call_paired",
+            self.rules, self.CALL_RULE,
             config={"output_dir": str(self.out),
                     "genome_version": self.genome,
                     "cnv_fixture_fallback": fallback},
@@ -160,7 +164,7 @@ class FreecRuleTests(unittest.TestCase):
         cnv.write_text("cnv\n")
         png = self.tmp / "plot.png"
         shell, _ = rule_harness.render_rule(
-            self.rules, "plot_freec",
+            self.rules, self.PLOT_RULE,
             config={"output_dir": str(self.out), "genome_version": self.genome},
             pair_id=self.pair,
             inputs={"ratio": str(ratio), "cnv": str(cnv)},
@@ -192,6 +196,20 @@ class FreecRuleTests(unittest.TestCase):
         proc_missing = rule_harness.run_shell(shell, cwd=ROOT, stub_bin=self.stub)
         self.assertNotEqual(proc_missing.returncode, 0)
         self.assertFalse(png.exists())
+
+
+
+class UnpairedFreecRuleTests(FreecRuleTests):
+    CALL_RULE = "freec_call_unpaired"
+    PLOT_RULE = "plot_freec_unpaired"
+    CNV_SUBDIR = "unpaired"
+
+    def test_unpaired_outputs_live_under_tumor_only_directory(self):
+        proc = self._run_freec("success_data")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(all("cnv/unpaired/freec" in str(p) and p.exists()
+                            for p in self.outputs))
+        self.assertIn("chr21\t1\t100\t2", self.outputs[2].read_text())
 
 
 if __name__ == "__main__":

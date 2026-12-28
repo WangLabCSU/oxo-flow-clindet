@@ -743,5 +743,44 @@ class StaticGuardMutationTests(unittest.TestCase):
                 self.assertTrue(any("must clear stale outputs and fail closed on headerless VCF" in e
                                     for e in errs), errs)
 
+    def test_cnv_pair_gate_and_unpaired_freec_guards_are_caught(self):
+        unpaired_rules = ("unpair_freec_config", "freec_call_unpaired",
+                          "plot_freec_unpaired", "all_cnv_unpaired")
+        for name in unpaired_rules:
+            with self.subTest(rule=name, mutation="paired-gate"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "wildcard.control == ''", "wildcard.control != ''")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    "%s must gate on tumor-only wildcard.control == ''" % name in e
+                    for e in errs), errs)
+        paired = ("freec_config", "freec_call_paired", "plot_freec",
+                  "sequenza_bam2seqz", "sequenza_seqz_binning", "sequenza_call",
+                  "CNA_exomedepth", "CNA_ASCAT", "ASCAT_EXTRACT_PURITYPLOIDY")
+        for name in paired:
+            with self.subTest(rule=name, mutation="unpaired-gate"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "wildcard.control != ''", "wildcard.control == ''")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    "%s must gate on paired wildcard.control != ''" % name in e
+                    for e in errs), errs)
+        with self.subTest(mutation="drop-forcegc-param"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["unpair_freec_config"]["shell"] = rules["unpair_freec_config"]["shell"].replace(
+                "--param forceGCcontentNormalization \"$FORCE_GC\"", "")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any("unpair_freec_config must set forceGCcontentNormalization" in e
+                                for e in errs), errs)
+        with self.subTest(mutation="drop-control-removal"):
+            src = check_static.ROOT.joinpath("scripts/config_freec.py").read_text()
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/config_freec.py":
+                                   src.replace("remove_section('control')", "pass")})
+            self.assertTrue(any("config_freec.py must remove [control]" in e
+                                for e in errs), errs)
+
 if __name__ == "__main__":
     unittest.main()

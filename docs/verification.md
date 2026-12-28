@@ -23,6 +23,16 @@ full end-to-end run requires rebuilding the changed env hashes; the current
 CI validates the workflows and executes the offline static/rule-shell
 suites described in the README Test section.
 
+## Unpaired CNV pair-level gate (issue #8)
+
+Tumor-only WES/WGS pairs now have a pair-level `wildcard.control == ''`
+Control-FREEC branch (`unpair_freec_config` / `freec_call_unpaired` /
+`plot_freec_unpaired` / `all_cnv_unpaired`) using the tumor-only recal BAM,
+no `[control]` section, WES `forceGCcontentNormalization=1` and WGS `0`.
+Executed offline tests cover config generation, success numerics, fail-closed
+errors, fallback and rerun cleanup; static mutation tests verify the
+pair-level gate and config contract.
+
 ## Earlier branch notes
 
 The opt-in BQSR/CNV, WGS and RNA trees were exercised on earlier
