@@ -480,7 +480,7 @@ All paths below are relative to
 │   ├── vcf_norm/paired/{pair_id}/*.vcf   # normalized somatic VCFs
 │   ├── vcf_norm/paired/{pair_id}/merge/{pair_id}.vcf   # merged somatic VCF
 │   ├── vcf_germline_norm/paired/{pair_id}/*.vcf        # normalized germline VCFs
-│   ├── maf/paired/{pair_id}/             # vcf2maf MAFs, merge/{pair_id}.maf, anno/{pair_id}.maf (VEP gate)
+│   ├── maf/paired/{pair_id}/             # vcf2maf MAFs, merge/{pair_id}.maf, anno/{pair_id}.maf, split/{pair_id}.{snp,indel}.maf (VEP gate)
 │   ├── maf_germline/paired/{pair_id}/    # germline MAFs + merge/ (VEP gate + CaVEMan/Strelka choice)
 │   ├── maf/unpaired/{pair_id}/           # tumor-only MAF tail (VEP gate)
 │   ├── mut/maf/{pair_id}/                # RNA vcf2maf MAFs + merge/{pair_id}.maf (VEP gate)
@@ -640,7 +640,7 @@ bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage d
 `test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
 `PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
-(offline static assertions: metadata scope matches the 206 rule names,
+(offline static assertions: metadata scope matches the 207 rule names,
 README prerequisites/output-tree/metadata consistency and internal anchors,
 guarded Manta/Strelka runDir cleanup, isofox memory headroom,
 per-rule Java scratch dirs, strict shell guards/validations,
@@ -725,6 +725,11 @@ boundaries:
   cleanup, numeric metric assertions), with rerun/stale replacement,
   preflight missing BAM index/reference index/BED failures, tool-failure
   diagnostics, malformed-output rejection, and read-only input checks.
+- `test/test_split_maf.py` — executes the real `split_maf_snp_indel` shell
+  and upstream `scripts/split_maf.R` with local Rscript: comment-preserving
+  SNP/indel split numeric assertions, DNP exclusion, rerun/stale replacement,
+  zero-category header-only success, and missing-column/missing-input
+  fail-closed cleanup.
 - `test/test_static_guards.py` — mutation tests for every guard family in
   the static guard checker (each representative mutation must make the guard
   checker fail with the expected diagnostic).
@@ -766,7 +771,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 |---|---|---|
 | Default WES paired + tumor-only with CaVEMan skipped (`skip_caveman=true`, `vep_cache_ready=false`) | Previously validated end-to-end on the mini fixture (67 rules, exit 0) with an earlier engine; current CI runs validate/lint/dry-run plus executed offline suites | Covers BAM processing, callers, normalization, VCF merge, MultiQC. Historical record: [docs/verification.md](docs/verification.md). |
 | CaVEMan (`CM_*`) | Default-on; executed `CM_call`/`CM_flag`/`CM_germ_flag` rule shells, `CM_cnv` empty-bed output, and dry-run gate branches (default-on and `skip_caveman=true`) offline; requires `envs/caveman.post-deploy.sh` for an end-to-end run | On by default; opt out with `skip_caveman=true` |
-| VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
+| VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`), `split_maf_snp_indel` (real Rscript) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
 | ngs-bits assay QC (`ngs_bit_sample_gender`, `ngs_bit_mapping_tumor`/`_normal`) | Executed offline rule shells (stub tool boundary) with numeric, rerun/failure and cleanup assertions; real SampleGender/MappingQC entry points probed in a temp ngs-bits 2025_12 conda env | Paired WES/WGS; wired as report inputs; envs/ngs_bit.yaml exact closure |
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline (paired subset + tumor-only WES Control-FREEC config/call/plot); fail-closed fallback only with explicit provenance for the mini fixture | Off by default; pair-level gates: paired subset vs tumor-only Control-FREEC; unpaired purple excluded |

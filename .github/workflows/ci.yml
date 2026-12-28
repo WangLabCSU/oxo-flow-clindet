@@ -30,10 +30,11 @@ jobs:
           # real-package mutation test skipped.
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends r-base-core \
-            r-cran-data.table r-bioc-genomicranges r-bioc-iranges \
+            r-cran-data.table r-cran-dplyr r-cran-readr \
+            r-bioc-genomicranges r-bioc-iranges \
             r-bioc-rtracklayer r-bioc-genomeinfodb
           Rscript --version
-          Rscript -e 'pkgs <- c("data.table","GenomicRanges","IRanges","rtracklayer","GenomeInfoDb"); ok <- all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)); cat("flag-package probe:", if (ok) "all present" else "MISSING", "\n"); quit(status=if (ok) 0 else 1)'
+          Rscript -e 'pkgs <- c("data.table","dplyr","readr","GenomicRanges","IRanges","rtracklayer","GenomeInfoDb"); ok <- all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE)); cat("flag-package probe:", if (ok) "all present" else "MISSING", "\n"); quit(status=if (ok) 0 else 1)'
 
       # run.sh covers the run_type loop (default-wes / wgs / rna dry-runs);
       # run_rna.sh adds the RNA default-stage targeted dry-run.

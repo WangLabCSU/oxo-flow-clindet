@@ -984,6 +984,38 @@ def audit_guard_errors(rules, files=None, main_text=None):
                  "run_cancer_report must declare %s input" % key)
             need("--param %s {input.%s}" % (key, key) in rsh,
                  "run_cancer_report must pass --param %s" % key)
+    # ---- issue #16: split_maf_snp_indel (conda-portable half of case_report)
+    sm = rules.get("split_maf_snp_indel")
+    need(sm is not None, "missing split_maf_snp_indel rule")
+    if sm is not None:
+        b, sh = sm["block"], sm["shell"]
+        sm_gate = ("((config.run_type == 'wes' && wildcard.control != '') || "
+                   "(config.run_type == 'wgs' && wildcard.control != '')) "
+                   "&& (config.vep_cache_ready)")
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        need((wm.group(1) if wm else "") == sm_gate,
+             "split_maf_snp_indel must gate on paired WES/WGS + vep_cache_ready")
+        need('conda = "envs/clindet.yaml"' in b,
+             "split_maf_snp_indel must use envs/clindet.yaml")
+        need('maf = "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/merge/{pair_id}.maf"' in b,
+             "split_maf_snp_indel must consume the merged paired MAF")
+        for kind in ("snp", "indel"):
+            need('results/maf/paired/{pair_id}/split/{pair_id}.%s.maf' % kind in b,
+                 "split_maf_snp_indel must declare the %s MAF output" % kind)
+        need(sh.startswith("set -euo pipefail"),
+             "split_maf_snp_indel lacks set -euo pipefail")
+        need("rm -f {output[0]} {output[1]}" in sh and
+             sh.index("rm -f {output[0]} {output[1]}") < sh.index("Rscript"),
+             "split_maf_snp_indel must clear stale outputs before Rscript")
+        need("Rscript scripts/smk.R --script scripts/split_maf.R --input maf {input.maf} --output snp {output[0]} --output indel {output[1]}" in sh,
+             "split_maf_snp_indel must invoke scripts/split_maf.R via smk.R")
+        need("[ -s {output[0]} ] && [ -s {output[1]} ]" in sh and
+             "ERROR: split_maf_snp_indel produced no SNP/indel MAF" in sh,
+             "split_maf_snp_indel must fail closed when either MAF is empty")
+        need("rm -f {output[0]} {output[1]}" in sh.split("ERROR: split_maf_snp_indel", 1)[-1],
+             "split_maf_snp_indel must remove outputs on validation failure")
+        need("singularity" not in b.lower() and "docker" not in b.lower(),
+             "split_maf_snp_indel must not use container directives")
     return errs
 
 
@@ -1228,7 +1260,7 @@ def main():
     check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
-    check(len(rules) == 206, "expected 206 rule definitions, parsed %d" % len(rules))
+    check(len(rules) == 207, "expected 207 rule definitions, parsed %d" % len(rules))
     check("rating" not in meta,
           "metadata.json must not declare an effective rating (fleet derives it)")
     scope = meta.get("scope")
