@@ -236,6 +236,38 @@ class StaticGuardMutationTests(unittest.TestCase):
             'memory = "36000M"', 'memory = "30000M"')
         errs = check_static.metadata_contract_errors(meta, bad_rules)
         self.assertTrue(any("headroom" in e for e in errs), errs)
+        bad_meta = copy.deepcopy(meta)
+        bad_meta["excluded"] = [
+            e for e in bad_meta["excluded"] if "bicseq2_norm.sh" not in e]
+        errs = check_static.metadata_contract_errors(bad_meta, rules)
+        self.assertTrue(any("concrete BIC-seq2" in e for e in errs), errs)
+        bad_meta = copy.deepcopy(meta)
+        bad_meta["excluded"] = [
+            e for e in bad_meta["excluded"] if "{outpur.output_dir}" not in e]
+        errs = check_static.metadata_contract_errors(bad_meta, rules)
+        self.assertTrue(any("concrete orange/bamMetrics" in e for e in errs), errs)
+        self.assertEqual(check_static.excluded_docs_contract_errors(), [])
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            td_path = check_static.Path(td)
+            (td_path / "docs").mkdir()
+            (td_path / "docs/not_ported.md").write_text(
+                (check_static.ROOT / "docs/not_ported.md").read_text().replace(
+                    "esvee_v1.0-rc.5.jar", "esvee.jar"))
+            (td_path / "docs/fidelity.md").write_text(
+                (check_static.ROOT / "docs/fidelity.md").read_text())
+            with mock.patch.object(check_static, "ROOT", td_path):
+                errs = check_static.excluded_docs_contract_errors()
+            self.assertTrue(any("concrete esvee" in e for e in errs), errs)
+            (td_path / "docs/not_ported.md").write_text(
+                (check_static.ROOT / "docs/not_ported.md").read_text())
+            (td_path / "docs/fidelity.md").write_text(
+                (check_static.ROOT / "docs/fidelity.md").read_text().replace(
+                    "hmftools-pave", "container"))
+            with mock.patch.object(check_static, "ROOT", td_path):
+                errs = check_static.excluded_docs_contract_errors()
+            self.assertTrue(any("concrete orange/bamMetrics" in e for e in errs), errs)
         errs = check_static.metadata_contract_errors(
             meta, rules, main_text=(check_static.ROOT / "main.oxoflow").read_text().replace(
                 "skip_caveman = false", "skip_caveman = true"))
