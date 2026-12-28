@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutation tests proving each audit static guard fails on regression."""
 import copy
+import json
 import re
 import subprocess
 import sys
@@ -732,6 +733,73 @@ class StaticGuardMutationTests(unittest.TestCase):
             self.rules, files={"scripts/merge_caller_vcfs.py": src.replace("CONSENSUS_PASS", "X")})
         self.assertTrue(any("must populate provenance INFO" in e for e in errs), errs)
 
+    def test_wgs_sv_gated_branch_guards_are_caught(self):
+        for name in ("SV_sansa_anno_svaba", "SV_sansa_annodelly"):
+            with self.subTest(rule=name, part="gate"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    " && config.sansa_db != ''", "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must gate on paired WGS plus non-empty sansa_db/sansa_g" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, part="stale"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "rm -f {output[0]} {output[1]} ", "")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must clear stale annotation outputs before sansa" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, part="validation"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    '[ -s "$TMP_BCF" ] && [ -s "$TMP_QUERY" ]', "true")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must validate both outputs before atomic publish" % name) in e
+                    for e in errs), errs)
+            with self.subTest(rule=name, part="preflight"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "[ -s {input.g} ]", "true")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s lacks input preflight %s" % (name, "[ -s {input.g} ]")) in e
+                    for e in errs), errs)
+        with self.subTest(rule="SV_svanno_svaba", part="gate"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["SV_svanno_svaba"]["block"] = rules["SV_svanno_svaba"]["block"].replace(
+                " && config.svanno_gtf != ''", "")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "SV_svanno_svaba must gate on paired WGS plus non-empty svanno_gtf" in e
+                for e in errs), errs)
+        with self.subTest(rule="SV_svanno_svaba", part="header"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["SV_svanno_svaba"]["shell"] = rules["SV_svanno_svaba"]["shell"].replace(
+                " && grep -q '^#CHROM' \"$SCRATCH/SVAnnotate.vcf\"", "")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "SV_svanno_svaba must validate a non-empty VCF header before publish" in e
+                for e in errs), errs)
+        mutations = [
+            ("SV_delly_sample_tsv", "-ge 2", "ge 2",
+             "SV_delly_sample_tsv lacks SV rerun/fail-closed contract: -ge 2"),
+            ("SV_delly_filter_somatic", '-o "$TMP_OUT"', '-o {output[0]}',
+             'SV_delly_filter_somatic lacks SV rerun/fail-closed contract: -o "$TMP_OUT"'),
+            ("SV_delly_to_vcf", "grep -q '^#CHROM'", "true",
+             "SV_delly_to_vcf lacks SV rerun/fail-closed contract: grep -q '^#CHROM'"),
+            ("delly_filter", "set -euo pipefail", "set -e",
+             "delly_filter lacks SV rerun/fail-closed contract: set -euo pipefail"),
+        ]
+        for name, old, repl, expect in mutations:
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(old, repl, 1)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(expect in e for e in errs), errs)
+
     def test_cnv_r_wrapper_gates_and_atomic_guards_are_caught(self):
         for rel in ("scripts/ascat.R", "scripts/sequenza_call.R", "scripts/exomedepth.R"):
             with self.subTest(script=rel):
@@ -1112,6 +1180,70 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.assertTrue(any(
             "split_maf_snp_indel must exit nonzero on validation failure" in e
             for e in errs), errs)
+
+    def test_gated_branch_audit_contract_is_caught(self):
+        meta = json.loads(check_static.ROOT.joinpath("metadata.json").read_text())
+        docs = check_static.ROOT.joinpath(
+            "docs/gated_branch_audit.md").read_text()
+        not_ported = check_static.ROOT.joinpath("docs/not_ported.md").read_text()
+        fidelity = check_static.ROOT.joinpath("docs/fidelity.md").read_text()
+        self.assertEqual(
+            check_static.gated_audit_contract_errors(
+                self.rules, meta, docs, not_ported, fidelity), [])
+
+        def expect(errs, needle):
+            self.assertTrue(any(needle in e for e in errs),
+                            "missing %r in %r" % (needle, errs))
+
+        # A gated rule omitted from the audit inventory is caught.
+        with self.subTest(mutation="missing-gated-rule"):
+            bad = docs.replace("`SV_delly`", "`SV_delly_REMOVED`")
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, bad, not_ported, fidelity),
+                "missing gated rule inventory")
+        # A missing audit section is caught.
+        with self.subTest(mutation="missing-section"):
+            bad = docs.replace("## Dry-run gate matrix", "## Dry-run notes", 1)
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, bad, not_ported, fidelity),
+                "missing section: ## Dry-run gate matrix")
+        # A family token or upstream blocker removed from any doc is caught.
+        with self.subTest(mutation="family-token-metadata"):
+            bad_meta = copy.deepcopy(meta)
+            bad_meta["excluded"] = [
+                x for x in bad_meta["excluded"] if "conpair" not in x]
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, bad_meta, docs, not_ported, fidelity),
+                "metadata.json excluded must document excluded #9 family token conpair")
+        with self.subTest(mutation="family-token-not-ported"):
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, docs, not_ported.replace("deepvariant", "x"),
+                fidelity),
+                "docs/not_ported.md must document excluded #9 family token deepvariant")
+        with self.subTest(mutation="family-token-fidelity"):
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, docs, not_ported,
+                fidelity.replace("igcaller", "x")),
+                "docs/fidelity.md must document excluded #9 family token igcaller")
+        with self.subTest(mutation="blocker-token"):
+            bad = docs.replace("gridss2", "x")
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, bad, not_ported, fidelity),
+                "must record upstream blocker gridss2")
+        with self.subTest(mutation="excluded-rule-ported"):
+            bad_rules = copy.deepcopy(self.rules)
+            bad_rules["SV_gridss"] = copy.deepcopy(bad_rules["SV_delly"])
+            expect(check_static.gated_audit_contract_errors(
+                bad_rules, meta, docs, not_ported, fidelity),
+                "excluded #9 upstream rule SV_gridss must not be ported")
+        with self.subTest(mutation="sansa-not-applicable"):
+            bad_meta = copy.deepcopy(meta)
+            bad_meta["not_applicable"].append(
+                "sansa-annotation (SV_sansa_*) + svaba svanno")
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, bad_meta, docs, not_ported, fidelity),
+                "metadata not_applicable must not list ported sansa/SVAnnotate rules")
+
 
 if __name__ == "__main__":
     unittest.main()

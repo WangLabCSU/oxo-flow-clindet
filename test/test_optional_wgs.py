@@ -347,6 +347,8 @@ if log:
                              "output_exists": (os.path.exists(args[args.index("-o") + 1]) if "-o" in args else None)}) + "\n")
 if os.environ.get("STUB_FAIL") == "1":
     sys.stderr.write("delly forced failure\n"); sys.exit(1)
+if os.environ.get("STUB_NO_OUTPUT") == "1":
+    sys.exit(0)
 if "-o" in args:
     out = args[args.index("-o") + 1]
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -369,6 +371,66 @@ os.makedirs(os.path.dirname(prefix), exist_ok=True)
 for suffix in (".svaba.somatic.sv.vcf", ".svaba.somatic.indel.vcf",
                ".svaba.unfiltered.somatic.sv.vcf"):
     open(prefix + suffix, "w").write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+'''
+
+BCFTOOLS_STUB = r'''#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+log = os.environ.get("STUB_ARGS")
+if log:
+    with open(log, "a") as fh:
+        fh.write(json.dumps({"tool": "bcftools", "args": args}) + "\n")
+if os.environ.get("STUB_FAIL") == "1":
+    sys.stderr.write("bcftools forced failure\n"); sys.exit(1)
+def opt(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+sub = args[0] if args else ""
+if sub == "query" and "-l" in args:
+    samples = os.environ.get("STUB_BCF_SAMPLES", "mini_T\nmini_NC\n")
+    sys.stdout.write(samples if samples.endswith("\n") else samples + "\n")
+    sys.exit(0)
+if sub == "index":
+    inp = args[-1]
+    open(inp + ".csi", "wb").write(b"CSI")
+    sys.exit(0)
+if sub in ("view", "filter"):
+    out = opt("-o")
+    if os.environ.get("STUB_BCF_NO_OUTPUT") == "1":
+        sys.exit(0)
+    data = os.environ.get(
+        "STUB_BCF_CONTENT",
+        "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+        "chr21\t10\td1\tA\tG\t50\tPASS\t.\n")
+    if out:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        open(out, "w").write(data)
+    else:
+        sys.stdout.write(data)
+    sys.exit(0)
+sys.stderr.write("unexpected bcftools args: %r\n" % args); sys.exit(2)
+'''
+
+SANSA_STUB = r'''#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+log = os.environ.get("STUB_ARGS")
+if log:
+    with open(log, "a") as fh:
+        fh.write(json.dumps({"tool": "sansa", "args": args}) + "\n")
+if os.environ.get("STUB_FAIL") == "1":
+    sys.stderr.write("sansa forced failure\n"); sys.exit(1)
+if os.environ.get("STUB_NO_OUTPUT") == "1":
+    sys.exit(0)
+def opt(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+anno = opt("-a")
+query = opt("-o")
+if anno:
+    os.makedirs(os.path.dirname(anno), exist_ok=True)
+    open(anno, "wb").write(os.environ.get("STUB_SANSA_BCF", "BCFanno").encode())
+if query:
+    os.makedirs(os.path.dirname(query), exist_ok=True)
+    open(query, "w").write(os.environ.get("STUB_SANSA_QUERY", "gene\tcount\nTP53\t3\n"))
 '''
 
 CYVCF2_STUB = r'''import os
@@ -442,6 +504,9 @@ class WgsSvTests(BaseRuleTest):
         super().setUp()
         rule_harness.write_stub(self.stub, "delly", DELLY_STUB)
         rule_harness.write_stub(self.stub, "svaba", SVABA_STUB)
+        rule_harness.write_stub(self.stub, "bcftools", BCFTOOLS_STUB)
+        rule_harness.write_stub(self.stub, "sansa", SANSA_STUB)
+        rule_harness.write_stub(self.stub, "gatk", GATK_STUB)
         bam_t = self.make_input("in/T.bam")
         bam_n = self.make_input("in/NC.bam")
         self.bams = (bam_t, bam_n)
@@ -548,6 +613,280 @@ class WgsSvTests(BaseRuleTest):
             self.assertFalse(Path(p).exists(), p)
 
 
+    def test_sv_delly_sample_map_filter_and_vcf_chain(self):
+        # SV_delly_sample_tsv: real sample names -> tumor/control map, stale
+        # cleanup, malformed sample list fail-closed, failure injection.
+        base = self.out / self.genome / "results/sv/paired/DELLY/mini"
+        base.mkdir(parents=True, exist_ok=True)
+        bcf = self.make_input("in/SV_delly_mini.bcf", "BCFdata")
+        samples = base / "SV_delly_mini.samples.tsv"
+        log = self.tmp / "bcftools_map.jsonl"
+        proc = self.run_rule("SV_delly_sample_tsv", {0: str(bcf)},
+                             [str(samples)],
+                             env={"STUB_ARGS": str(log),
+                                  "STUB_BCF_SAMPLES": "mini_T\nmini_NC\n"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(samples.read_text(),
+                         "mini_T\ttumor\nmini_NC\tcontrol\n")
+        self.assertFalse(Path(str(samples) + ".samples.tmp").exists())
+        self.assertFalse(Path(str(samples) + ".tmp").exists())
+        args = args_of(log.read_text().splitlines()[-1])["args"]
+        self.assertEqual(args[:3], ["query", "-l", str(bcf)])
+        # rerun with stale output replaced by fresh tool result
+        samples.write_text("stale\n")
+        proc = self.run_rule("SV_delly_sample_tsv", {0: str(bcf)},
+                             [str(samples)],
+                             env={"STUB_ARGS": str(log),
+                                  "STUB_BCF_SAMPLES": "A\nB\n"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(samples.read_text(), "A\ttumor\nB\tcontrol\n")
+        # one-sample BCF fails closed and removes stale output
+        samples.write_text("stale\n")
+        proc = self.run_rule("SV_delly_sample_tsv", {0: str(bcf)},
+                             [str(samples)],
+                             env={"STUB_ARGS": str(log),
+                                  "STUB_BCF_SAMPLES": "only_T\n"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(samples.exists())
+        # missing input preflight (tool not invoked) and failure injection
+        log.unlink()
+        proc = self.run_rule("SV_delly_sample_tsv",
+                             {0: str(self.tmp / "missing.bcf")},
+                             [str(samples)], env={"STUB_ARGS": str(log)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(log.exists())
+        samples.write_text("stale\n")
+        proc = self.run_rule("SV_delly_sample_tsv", {0: str(bcf)},
+                             [str(samples)],
+                             env={"STUB_ARGS": str(log), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(samples.exists())
+
+        # SV_delly_filter_somatic: flags, atomic temp output, stale/fail/empty.
+        somatic = base / "SV_delly_mini_somatic.bcf"
+        samples.write_text("mini_T\ttumor\nmini_NC\tcontrol\n")
+        dlog = self.tmp / "delly_filter_somatic.jsonl"
+        inputs = {"bcf": str(bcf), "samples": str(samples)}
+        proc = self.run_rule("SV_delly_filter_somatic", inputs, [str(somatic)],
+                             env={"STUB_ARGS": str(dlog)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(somatic.read_bytes(), b"BCFdata")
+        entry = args_of(dlog.read_text().splitlines()[-1])
+        args = entry["args"]
+        self.assertEqual(args[:6],
+                         ["filter", "-p", "-f", "somatic", "-a", "0.05"])
+        self.assertEqual(args[args.index("-s") + 1], str(samples))
+        self.assertEqual(args[-1], str(bcf))
+        self.assertNotEqual(args[args.index("-o") + 1], str(somatic))
+        self.assertFalse(Path(str(somatic) + ".tmp.bcf").exists())
+        somatic.write_bytes(b"stale")
+        proc = self.run_rule("SV_delly_filter_somatic", inputs, [str(somatic)],
+                             env={"STUB_ARGS": str(dlog), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(somatic.exists())
+        somatic.write_bytes(b"stale")
+        proc = self.run_rule("SV_delly_filter_somatic", inputs, [str(somatic)],
+                             env={"STUB_ARGS": str(dlog),
+                                  "STUB_NO_OUTPUT": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(somatic.exists())
+        # missing sample map fails before invoking delly
+        dlog.unlink()
+        proc = self.run_rule("SV_delly_filter_somatic",
+                             {"bcf": str(bcf),
+                              "samples": str(self.tmp / "missing.tsv")},
+                             [str(somatic)], env={"STUB_ARGS": str(dlog)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(dlog.exists())
+
+        # SV_delly_to_vcf: index + PASS view, VCF validation and cleanup.
+        somatic.write_bytes(b"BCFdata")
+        vcf = base / "SV_delly_mini_somatic.vcf"
+        slog = self.tmp / "bcftools_to_vcf.jsonl"
+        proc = self.run_rule("SV_delly_to_vcf", {0: str(somatic)},
+                             [str(vcf)],
+                             env={"STUB_ARGS": str(slog)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("#CHROM", vcf.read_text())
+        entries = [args_of(x)["args"] for x in slog.read_text().splitlines()]
+        self.assertEqual(entries[0], ["index", "-f", str(somatic)])
+        self.assertEqual(entries[1][:4], ["view", "-f", "PASS", "-O"])
+        self.assertIn("#CHROM", vcf.read_text())
+        vcf.write_text("stale\n")
+        proc = self.run_rule("SV_delly_to_vcf", {0: str(somatic)}, [str(vcf)],
+                             env={"STUB_ARGS": str(slog),
+                                  "STUB_BCF_CONTENT": "no-header\n"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(vcf.exists())
+        vcf.write_text("stale\n")
+        proc = self.run_rule("SV_delly_to_vcf", {0: str(somatic)}, [str(vcf)],
+                             env={"STUB_ARGS": str(slog), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(vcf.exists())
+
+        # delly_filter: PASS filter, atomic output, header validation.
+        vcf.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+        filt = base / "SV_delly_mini_filter.vcf"
+        flog = self.tmp / "bcftools_filter.jsonl"
+        proc = self.run_rule("delly_filter", {0: str(vcf)}, [str(filt)],
+                             env={"STUB_ARGS": str(flog),
+                                  "STUB_BCF_CONTENT":
+                                  "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                                  "chr21\t10\td1\tA\tG\t50\tPASS\t.\n"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len([l for l in filt.read_text().splitlines()
+                              if not l.startswith("#")]), 1)
+        fargs = args_of(flog.read_text().splitlines()[-1])["args"]
+        self.assertEqual(fargs[:3], ["filter", "-i", 'FILTER="PASS"'])
+        self.assertEqual(fargs[-1], str(vcf))
+        self.assertNotEqual(fargs[fargs.index("-o") + 1], str(filt))
+        filt.write_text("stale\n")
+        proc = self.run_rule("delly_filter", {0: str(vcf)}, [str(filt)],
+                             env={"STUB_ARGS": str(flog),
+                                  "STUB_BCF_CONTENT": ""})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(filt.exists())
+        filt.write_text("stale\n")
+        proc = self.run_rule("delly_filter", {0: str(vcf)}, [str(filt)],
+                             env={"STUB_ARGS": str(flog), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(filt.exists())
+
+    def test_sansa_annotation_gated_branches(self):
+        # Both SV_sansa_anno_svaba and SV_sansa_annodelly: exact sansa args,
+        # temp outputs moved atomically, stale cleanup, failure and silent
+        # output fail-closed, missing input preflight without invocation.
+        db = self.make_input("in/sansa.fa", ">chr21\nACGT\n")
+        g = self.make_input("in/sansa.gene_model", "chr21\t0\t900\tG1\n")
+        for idx, (name, vcf_src) in enumerate([
+                ("SV_sansa_anno_svaba", "in/svaba.vcf"),
+                ("SV_sansa_annodelly", "in/delly_filter.vcf")]):
+            with self.subTest(rule=name):
+                vcf = self.make_input(vcf_src,
+                                      "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                                      "chr21\t10\td1\tA\t<BND>\t.\tPASS\tSVTYPE=BND\n")
+                base = self.tmp / ("sansa_out%d" % idx)
+                base.mkdir()
+                bcf_out = base / "anno.bcf"
+                q_out = base / "query.tsv.gz"
+                bo = self.tmp / ("sansa_%d.jsonl" % idx)
+                inputs = {"vcf": str(vcf), "db": str(db), "g": str(g)}
+                cfg = {"sansa_call": "sansa", "sansa_db": str(db),
+                       "sansa_g": str(g)}
+                proc = self.run_rule(name, inputs,
+                                     [str(bcf_out), str(q_out)],
+                                     config=cfg, env={"STUB_ARGS": str(bo)})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(bcf_out.read_bytes(), b"BCFanno")
+                self.assertEqual(q_out.read_text(), "gene\tcount\nTP53\t3\n")
+                entry = args_of(bo.read_text().splitlines()[-1])
+                args = entry["args"]
+                self.assertEqual(args[:5], ["annotate", "-i", "Name", "-g", str(g)])
+                self.assertEqual(args[args.index("-t") + 1], "10000")
+                self.assertEqual(args[-1], str(vcf))
+                self.assertNotEqual(args[args.index("-a") + 1], str(bcf_out))
+                self.assertNotEqual(args[args.index("-o") + 1], str(q_out))
+                self.assertEqual(sorted(p.name for p in base.iterdir()),
+                                 ["anno.bcf", "query.tsv.gz"])
+                # stale outputs replaced on rerun; no temp leftovers
+                bcf_out.write_bytes(b"stale")
+                q_out.write_text("stale\n")
+                proc = self.run_rule(name, inputs, [str(bcf_out), str(q_out)],
+                                     config=cfg,
+                                     env={"STUB_ARGS": str(bo),
+                                          "STUB_SANSA_BCF": "fresh",
+                                          "STUB_SANSA_QUERY": "fresh\t1\n"})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(bcf_out.read_bytes(), b"fresh")
+                self.assertEqual(q_out.read_text(), "fresh\t1\n")
+                # failure clears stale outputs
+                bcf_out.write_bytes(b"stale")
+                q_out.write_text("stale\n")
+                proc = self.run_rule(name, inputs, [str(bcf_out), str(q_out)],
+                                     config=cfg,
+                                     env={"STUB_ARGS": str(bo), "STUB_FAIL": "1"})
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertFalse(bcf_out.exists() or q_out.exists())
+                self.assertEqual([p.name for p in base.iterdir()], [])
+                # silent tool output fails closed
+                bcf_out.write_bytes(b"stale")
+                q_out.write_text("stale\n")
+                proc = self.run_rule(name, inputs, [str(bcf_out), str(q_out)],
+                                     config=cfg,
+                                     env={"STUB_ARGS": str(bo),
+                                          "STUB_NO_OUTPUT": "1"})
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertFalse(bcf_out.exists() or q_out.exists())
+                # missing inputs fail before sansa invocation
+                bo.unlink()
+                proc = self.run_rule(name,
+                                     {"vcf": str(vcf), "db": str(db),
+                                      "g": str(self.tmp / "missing.g")},
+                                     [str(bcf_out), str(q_out)],
+                                     config=cfg, env={"STUB_ARGS": str(bo)})
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertFalse(bo.exists())
+
+    def test_svanno_svaba_gated_branch(self):
+        # SV_svanno_svaba: staged gatk scratch, exact args, header validation,
+        # stale cleanup, failure and headerless output fail-closed, missing
+        # GTF preflight.
+        vcf = self.make_input("in/svaba2.vcf",
+                              "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                              "chr21\t10\td1\tA\t<BND>\t.\tPASS\tSVTYPE=BND\n")
+        gtf = self.make_input("in/protein_coding.gtf",
+                              "chr21\tHAVANA\tgene\t1\t900\t.\t+\t.\tgene_id \"G1\";\n")
+        out = self.out / self.genome / "results/sv/paired/svaba/mini/mini_SVAnnotate.vcf"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        log = self.tmp / "svanno_gatk.jsonl"
+        cfg = {"svanno_gtf": str(gtf)}
+        inputs = {"vcf": str(vcf), "gtf": str(gtf)}
+        proc = self.run_rule("SV_svanno_svaba", inputs, [str(out)],
+                             config=cfg, env={"STUB_GATK_LOG": str(log)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        entry = args_of(log.read_text().splitlines()[-1])
+        self.assertEqual(entry["tool"], "SVAnnotate")
+        args = entry["args"]
+        self.assertEqual(args[args.index("-V") + 1], str(vcf))
+        self.assertEqual(args[args.index("--protein-coding-gtf") + 1], str(gtf))
+        tmp_out = args[args.index("-O") + 1]
+        self.assertTrue(tmp_out.startswith(entry["java_dir"] + "/"), tmp_out)
+        self.assertTrue(entry["java_dir_exists"])
+        self.assertFalse(Path(entry["java_dir"]).exists())
+        self.assertIn("#CHROM", out.read_text())
+        # stale output replaced on rerun
+        out.write_text("stale\n")
+        proc = self.run_rule("SV_svanno_svaba", inputs, [str(out)],
+                             config=cfg, env={"STUB_GATK_LOG": str(log)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("#CHROM", out.read_text())
+        self.assertNotEqual(out.read_text(), "stale\n")
+        # headerless tool output fails closed and clears stale
+        out.write_text("stale\n")
+        proc = self.run_rule("SV_svanno_svaba", inputs, [str(out)],
+                             config=cfg,
+                             env={"STUB_GATK_LOG": str(log),
+                                  "STUB_GATK_HEADERLESS": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(out.exists())
+        # tool failure clears stale output
+        out.write_text("stale\n")
+        proc = self.run_rule("SV_svanno_svaba", inputs, [str(out)],
+                             config=cfg,
+                             env={"STUB_GATK_LOG": str(log), "STUB_FAIL": "1"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(out.exists())
+        # missing GTF fails before gatk invocation
+        log.unlink()
+        proc = self.run_rule("SV_svanno_svaba",
+                             {"vcf": str(vcf),
+                              "gtf": str(self.tmp / "missing.gtf")},
+                             [str(out)], config=cfg,
+                             env={"STUB_GATK_LOG": str(log)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(log.exists())
+
+
 GATK_STUB = r'''#!/usr/bin/env python3
 import json, os, re, sys
 args = sys.argv[1:]
@@ -579,7 +918,10 @@ else:
         if out.endswith(".bam"):
             open(out, "wb").write(b"BAM")
         elif out.endswith(".vcf"):
-            open(out, "w").write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+            if os.environ.get("STUB_GATK_HEADERLESS") == "1":
+                open(out, "w").write("not-a-vcf\n")
+            else:
+                open(out, "w").write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
         else:
             open(out, "w").write("table\n")
 '''

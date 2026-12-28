@@ -25,3 +25,56 @@ see [fidelity.md](fidelity.md) for what is ported and
 - **summary_softwares** (`workflow/common/rules/summary_softwares.smk`): `clindet_hmftool_version`, `clindet_main_version`, `clindet_rsem_version`, `clindet_vep_version`
 - **setup reference-data family** (`workflow/setup/*`): `build_b37_ref`, `build_bwa_index`, `build_hg38_ref`, `build_kallisto_salmon_index`, `build_rsem_reference`, `build_star_index`, `bwa_index`, `create_conda_env`, `download_ascat`, `download_ascat_refdata`, `download_b37_gatk`, `download_b37_hmftools`, `download_b37_reference`, `download_cdna`, `download_cdna_fasta`, `download_ensembl_gff3`, `download_gatk_resources`, `download_gatk_software`, `download_grch37_gff3`, `download_grch37_gtf`, `download_gtf`, `download_hg38_genome`, `download_hmftools`, `download_mutation_anno_bed_b37`, `download_mutation_anno_bed_hg38`, `download_rna_edit_vcf`, `download_sanger`, `download_sanger_refdata`, `download_vep_cache`, `download_vep_cache_hg38`, `download_zenodo_containers`, `install_clindet_extras`, `kallisto_salmon_index`, `mass_config`, `prerequisites`, `rsem_star_index`, `star_index`
 
+## CNV/SV/resource container families (issue #9)
+
+- **CNV purple/amber/cobalt (HMF)**: `paired_amber`, `paired_cobalt`,
+  `paired_purple`, `unpaired_amber`, `unpaired_cobalt`, `unpaired_purple`
+  (`workflow/WES/rules/rtm/paired/CNV/purple.smk`,
+  `workflow/WES/rules/rtm/unpaired/CNV/purple.smk`,
+  `workflow/WGS/rules/rtm/paired/CNV/purple.smk`) — upstream `hmftools.sif`
+  plus the multi-GB `hmf_pipeline_resources` tree built via `pull_zenodo`;
+  not a portable conda image.
+- **CNV FACETS / facets-suite + snp-pileup PoN**:
+  `CNA_snp_pileup_nor`, `CNA_snp_pileup_tum`, `pon_facetsCH`,
+  `facets_pileup`, `facets_calling`, `facets_gene_cna`,
+  `facets_annotate_maf` (`workflow/WGS/rules/rtm/paired/CNV/facets.smk`,
+  `facets_suite.smk`, WES `cnv_facets.smk`) — custom
+  `facets-suite-dev.img` and the snp-pileup PoN chain; requires compiling
+  `cnv_facets` C++.
+- **SV gridss/BRASS/linx/igcaller/jasmine**: `SV_gridss`,
+  `SV_gridss_filter`, `gridss_rename_tumor`, `SV_brass_bamstat`,
+  `SV_brass`, `brass_cnv`, `brass_pre_merge`, `brass_ascat`,
+  `paired_linx`, `report_linx`, `SV_igcaller`, `jasmine_merge`,
+  `gridss_pre_merge`, `manta_pre_merge`, `delly_pre_merge`,
+  `svaba_pre_merge`, `SV_sansa_merge` (`workflow/WGS/rules/SV.smk`,
+  `SV/{BRASS,gridss,linx,igcaller,jasmine_merge}.smk`) — custom
+  `gridss2`/`brass634`/`jasminesv` sifs and `igcaller-1.2.1.simg` plus
+  Sanger VAGrENT/BRASS and HMF resource trees (and hardcoded upstream local
+  paths). delly/svaba/lumpy+svtyper/Manta SV are ported.
+- **WES/WGS SNV sage/deepvariant/pindel/octopus/UnifiedGeniTyper**:
+  `paired_sage`, `pave_anno_sage`, `sage_filter_pass`,
+  `paired_pave_filter_pass`, `paired_sage_germline`,
+  `sage_germline_filter_pass`, `deepvariant_somatic_call`,
+  `deepvariant_filter_germline`, `deepvariant_filter_somatic`,
+  `deepvariant_call`, `unpaird_deepvariant_call`, `deepvariant_norm`,
+  `octopus_call_paired`, `octopus_paired_somatic`,
+  `octopus_paired_germline`, `octopus_call_tumor_only`,
+  `unpaired_PI_call`, `PI_ggz_unpaired`, `build_unpaired_fake_bam`,
+  `cgppindel_filter_somatic_unpaired`, `cgppindel_filter_somatic`,
+  `call_variants_UnifiedGenoTyper`,
+  `unpaired_call_variants_UnifiedGenoTyper` — custom
+  `deepvariant_somatic`/`cgppindel`/`sage`/`octopus` containers and
+  reference/resource trees.
+- **WGS Battenberg/ecDNA/VirusScan**: `CNA_Battenberg`,
+  `CNA_Battenberg_v2`, `CNA_Battenberg_combine`,
+  `CNA_Battenberg_ABSOLUTE_GISTIC`, `battenberg_call`, `ampliconsuite`,
+  `virusbreakend` (`WGS/rules/rtm/paired/CNV/Battenberg.smk`,
+  `CNV/ecDNA.smk`, `VirusScan.smk`, WES `cgp/cgpBattenberg.smk`) —
+  `cgpbattenberg371.sif` + 1000G impute references; custom
+  ecDNA/ampliconsuite and gridss/VirusScan containers + virusbreakend DB.
+- **conpair contamination check**: `conpair_pileup`, `conpair_concordance`,
+  `conpair_contamination`, `conpair` (`workflow/WGS/rules/qc.smk`) —
+  custom `conpair_latest.sif` container.
+
+See [gated_branch_audit.md](gated_branch_audit.md) for the issue #9
+per-rule execution inventory.
