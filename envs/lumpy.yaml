@@ -1,0 +1,72 @@
+# LUMPY 0.3.1 + SVTyper 0.7.1 — conda port of the WGS singularity image
+# lumpy:0.3.1--hdfd78af_3 (bioconda lumpy-sv 0.3.1, same build string).
+name: lumpy
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # Pinned to exact channel::name=version=build from a conda dry-run
+  # solve over the declared channels; direct dependencies first.
+  # Direct dependencies (exact builds)
+  - bioconda::lumpy-sv=0.3.1=hdfd78af_3
+  - bioconda::samtools=1.18=hd87286a_0
+  - bioconda::svtyper=0.7.1=py_0
+  - conda-forge::gzip=1.15=h7cc23a3_0
+  - conda-forge::setuptools=44.0.0=py27_0
+  # Full transitive closure (exact builds)
+  - bioconda::bamkit=16.07.26=py_0
+  - bioconda::htslib=1.17=h6bc39ce_1
+  - bioconda::lumpy-sv-minimal=0.3.1=h6ab5fc9_3
+  - bioconda::pysam=0.20.0=py27h7835474_0
+  - bioconda::sambamba=1.0.1=h6f6fda4_2
+  - bioconda::samblaster=0.1.26=h9948957_7
+  - conda-forge::_openmp_mutex=4.5=20_gnu
+  - conda-forge::bzip2=1.0.8=hda65f42_10
+  - conda-forge::c-ares=1.34.9=hebe6cf0_0
+  - conda-forge::ca-certificates=2026.11.20=hbd8a1cb_0
+  - conda-forge::certifi=2019.11.28=py27h8c360ce_1
+  - conda-forge::cytoolz=0.10.1=py27h516909a_0
+  - conda-forge::gawk=5.4.2=h3da4d68_0
+  - conda-forge::gmp=6.3.0=hfd2156b_3
+  - conda-forge::keyutils=1.6.3=hebe6cf0_2
+  - conda-forge::krb5=1.20.1=hf9c8cef_0
+  - conda-forge::ld_impl_linux-64=2.46.1=bootstrap_ha15bf96_3
+  - conda-forge::libasprintf=1.0=h0e23cf9_1
+  - conda-forge::libblas=3.9.0=20_linux64_openblas
+  - conda-forge::libcblas=3.9.0=20_linux64_openblas
+  - conda-forge::libcurl=7.87.0=h6312ad2_0
+  - conda-forge::libdeflate=1.26=h351257e_0
+  - conda-forge::libedit=3.1.20260512=pl5321h373387f_0
+  - conda-forge::libev=4.33=h280c20c_3
+  - conda-forge::libffi=3.2.1=he1b5a44_1007
+  - conda-forge::libgcc-ng=16.2.0=h69a702a_10
+  - conda-forge::libgcc=16.2.0=ha9f2e26_10
+  - conda-forge::libgettextpo=1.0=h0e23cf9_1
+  - conda-forge::libgfortran-ng=7.5.0=h14aa051_20
+  - conda-forge::libgfortran4=7.5.0=h14aa051_20
+  - conda-forge::libgfortran5=16.2.0=h6b99dfc_10
+  - conda-forge::libgomp=16.2.0=he0feb66_10
+  - conda-forge::libiconv=1.18=h0cb94f2_3
+  - conda-forge::liblapack=3.9.0=20_linux64_openblas
+  - conda-forge::libnghttp2=1.51.0=hdcd2b5c_0
+  - conda-forge::libopenblas=0.3.25=pthreads_h413a1c8_0
+  - conda-forge::libsqlite=3.46.0=hde9e2c9_0
+  - conda-forge::libssh2=1.10.0=haa6b8db_3
+  - conda-forge::libstdcxx-ng=16.2.0=hdf11a46_10
+  - conda-forge::libstdcxx=16.2.0=h934c35e_10
+  - conda-forge::libzlib=1.2.13=h4ab18f5_6
+  - conda-forge::lz4-c=1.9.4=hcb278e6_0
+  - conda-forge::mpfr=4.2.2=ha2cb11d_1
+  - conda-forge::ncurses=6.6=hdb14827_1
+  - conda-forge::numpy=1.16.5=py27h95a1406_0
+  - conda-forge::openssl=1.1.1w=hd590300_0
+  - conda-forge::python=2.7.15=h5a48372_1011_cpython
+  - conda-forge::python_abi=2.7=1_cp27mu
+  - conda-forge::readline=8.3=h45f7bd0_2
+  - conda-forge::scipy=1.2.1=py27h921218d_2
+  - conda-forge::sqlite=3.46.0=h6d4b2fc_0
+  - conda-forge::tk=8.6.13=noxft_h4845f30_101
+  - conda-forge::toolz=0.10.0=py_0
+  - conda-forge::util-linux=2.35=py27hfbfebf4_1
+  - conda-forge::xz=5.2.6=h166bdaf_0
+  - conda-forge::zlib=1.2.13=h4ab18f5_6

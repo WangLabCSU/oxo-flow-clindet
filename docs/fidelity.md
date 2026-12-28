@@ -51,6 +51,7 @@ families. See also [not_ported.md](not_ported.md) and
 | WGS picard_collect_wgs / picard_flength_wgs | `picard_collect_wgs_{tumor,normal}` / `picard_flength_wgs_{tumor,normal}` | picard | CollectWgsMetrics + CollectInsertSizeMetrics (telomerecat is "departed" upstream — not ported) |
 | SV_delly chain | `SV_delly` → `SV_delly_sample_tsv` → `SV_delly_filter_somatic` → `SV_delly_to_vcf` → `delly_filter` → `delly2bnd` | delly 1.7.2 (envs/delly.yaml), bcftools | verbatim; `delly2bnd.py` verbatim (upstream env lacks cyvcf2 — added to envs/clindet.yaml, upstream bug) |
 | SV_svaba | `SV_svaba` | svaba 1.2.0 (envs/svaba.yaml) | verbatim run |
+| LUMPY + SVTyper | `extract_lumpy_evidence_tumor` / `extract_lumpy_evidence_normal` / `lumpy_call_paired` / `lumpy_svtyper_paired` | lumpy-sv 0.3.1, svtyper 0.7.1, samtools 1.18 (envs/lumpy.yaml) | upstream `lumpy.smk` is not included by `SV.smk` (off-default/dead upstream); port runs it on WGS paired pairs and wires the SVTyper VCF into `all_sv`; upstream split per `{sample}-{group}` evidence is split into tumor/normal rules due to the port's pair wildcard; `lumpy_call_paired` uses lumpyexpress `-B/-S/-D` with isolated `-T` scratch; `lumpy_svtyper_paired` fixes upstream's nonexistent `results/alignment/paired/...dedup.bam` inputs to the port's recal BAMs/indexes; both call tools validate the VCF header before publish and clear stale outputs |
 | sansa-annotation (svaba + delly) | `SV_sansa_anno_svaba` / `SV_sansa_annodelly` | site-provided sansa binary (`sansa_call`) | gated on `sansa_db`/`sansa_g` being set (upstream gates on the sansa software config being present — absent upstream by default, so off by default here too; zero instances without the keys) |
 | svanno (gatk SVAnnotate) | `SV_svanno_svaba` | gatk4 4.6.2.0 (envs/gatk4.yaml) | gated on `svanno_gtf` (protein-coding GTF); zero instances without the key |
 | Manta SV | `call_config_strelka` (WGS) | manta | `somaticSV.vcf.gz` from the WGS Manta run (upstream SV list entry 'Manta') |
@@ -70,6 +71,7 @@ families. See also [not_ported.md](not_ported.md) and
   + 1000G impute reference data).
 - SV gridss/BRASS/linx/igv-caller/jasmine: custom containers (gridss2/
   brass634/jasminesv sifs) + Sanger VAGrENT/BRASS and HMF resource trees.
+  (LUMPY+SVTyper is ported via `envs/lumpy.yaml`; see the mapping table.)
 - WGS unpaired callers (sage/deepvariant/pindel/octopus/UnifiedGeniTyper)
   and WGS Battenberg/ecDNA/VirusScan: custom containers + resource trees
   as above.

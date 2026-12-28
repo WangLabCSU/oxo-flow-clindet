@@ -37,6 +37,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/test_cnv_shell.py
 "$PY" test/test_cnv_r.py
 "$PY" test/test_optional_wgs.py
+"$PY" test/test_lumpy.py
 "$PY" test/test_optional_rna.py
 "$PY" test/test_optional_shells.py
 "$PY" test/test_pon_contract.py

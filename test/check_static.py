@@ -823,6 +823,77 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "config_freec.py must remove [control] for tumor-only input")
     need("forceGCcontentNormalization" in freec_py,
          "config_freec.py must support forceGCcontentNormalization")
+    # ---- issue #16: WGS paired LUMPY + SVTyper port ------------------------
+    lumpy_rules = ("extract_lumpy_evidence_tumor",
+                   "extract_lumpy_evidence_normal",
+                   "lumpy_call_paired", "lumpy_svtyper_paired")
+    for name in lumpy_rules:
+        r = rules.get(name)
+        need(r is not None, "missing LUMPY rule %s" % name)
+        if not r:
+            continue
+        b = r["block"]
+        sh = r["shell"]
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        we = wm.group(1) if wm else ""
+        need("config.run_type == 'wgs'" in we and "wildcard.control != ''" in we,
+             "%s must gate on WGS paired runs" % name)
+        need('conda = "envs/lumpy.yaml"' in b,
+             "%s must use envs/lumpy.yaml" % name)
+        need(sh.startswith("set -euo pipefail"),
+             "%s lacks set -euo pipefail" % name)
+        need(('SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/%s.{pair_id}.XXXXXX")'
+              % name) in sh,
+             "%s lacks per-rule scratch setup" % name)
+        need("trap 'rm -rf \"$SCRATCH\"' EXIT" in sh,
+             "%s lacks scratch cleanup trap" % name)
+        need("rm -f {output[0]}" in sh,
+             "%s lacks stale-output cleanup" % name)
+    for name in ("extract_lumpy_evidence_tumor", "extract_lumpy_evidence_normal"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("-F 1294" in sh and "-f 1" in sh,
+             "%s must extract LUMPY discordant evidence (-F 1294 -f 1)" % name)
+        need("extractSplitReads_BwaMem -i stdin" in sh,
+             "%s must extract LUMPY split-read evidence via extractSplitReads_BwaMem" % name)
+        need("samtools sort" in sh and "-T \"$SCRATCH/" in sh,
+             "%s must sort into the per-rule scratch directory" % name)
+        need('samtools index' in sh and
+             '[ -s "$SCRATCH/discordants.bam" ]' in sh and
+             '[ -s "$SCRATCH/splitters.bam" ]' in sh,
+             "%s must index and validate both evidence BAMs before publish" % name)
+    call_sh = rules.get("lumpy_call_paired", {}).get("shell", "")
+    need("-B {input.Tum},{input.NC}" in call_sh,
+         "lumpy_call_paired must pass tumor and normal BAMs via -B")
+    need("-S {input.tumour_splitters},{input.normal_splitters}" in call_sh,
+         "lumpy_call_paired must pass tumor and normal splitters via -S")
+    need("-D {input.tumour_discordants},{input.normal_discordants}" in call_sh,
+         "lumpy_call_paired must pass tumor and normal discordants via -D")
+    need('-T "$SCRATCH/lumpy_tmp"' in call_sh and
+         '-o "$SCRATCH/lumpy.vcf"' in call_sh,
+         "lumpy_call_paired must keep lumpyexpress temp/output inside scratch")
+    need("grep -q '^#CHROM'" in call_sh and
+         'mv "$SCRATCH/lumpy.vcf" {output[0]}' in call_sh,
+         "lumpy_call_paired must validate the VCF header before publishing")
+    sva_block = rules.get("lumpy_svtyper_paired", {}).get("block", "")
+    sva_sh = rules.get("lumpy_svtyper_paired", {}).get("shell", "")
+    need("results/recal/paired/{pair_id}-T.bam" in sva_block and
+         "results/recal/paired/{pair_id}-NC.bam" in sva_block and
+         "results/recal/paired/{pair_id}-T.bam.bai" in sva_block and
+         "results/recal/paired/{pair_id}-NC.bam.bai" in sva_block,
+         "lumpy_svtyper_paired must consume the port recal BAMs and indexes")
+    need("results/alignment/paired/" not in sva_block,
+         "lumpy_svtyper_paired must not use upstream's missing dedup BAM paths")
+    need("-i {input.vcf}" in sva_sh and
+         "-B {input.tumour_bam},{input.normal_bam}" in sva_sh,
+         "lumpy_svtyper_paired must pass VCF and recal BAM pair to svtyper")
+    need("grep -q '^#CHROM'" in sva_sh and
+         "! grep -q '^[^#]' {input.vcf}" in sva_sh and
+         'mv "$SCRATCH/svtyper.vcf" {output[0]}' in sva_sh,
+         "lumpy_svtyper_paired must validate the VCF header before publishing")
+    need("grep '^#' {input.vcf} > \"$SCRATCH/svtyper.vcf\"" in sva_sh,
+         "lumpy_svtyper_paired must publish a header-only VCF for a zero-variant input")
+    need("results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf" in main_text,
+         "all_sv must include the LUMPY SVTyper VCF")
     return errs
 
 
@@ -1067,7 +1138,7 @@ def main():
     check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
-    check(len(rules) == 199, "expected 199 rule definitions, parsed %d" % len(rules))
+    check(len(rules) == 203, "expected 203 rule definitions, parsed %d" % len(rules))
     check("rating" not in meta,
           "metadata.json must not declare an effective rating (fleet derives it)")
     scope = meta.get("scope")
