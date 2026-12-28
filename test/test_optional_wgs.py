@@ -758,6 +758,7 @@ class WgsCallerTests(BaseRuleTest):
         inputs = {"Tum": str(self.bam_t), "NC": str(self.bam_n),
                   "ref": str(self.staged_ref)}
         pon = self.make_input("in/pon.vcf")
+        self.make_input("in/pon.vcf.tbi", "tbi\n")
         proc, entries = self._gatk("mutect2_wgs", inputs, [str(out)],
                                    extra_cfg={"wgs_pon": str(pon)},
                                    expect_tool="Mutect2")

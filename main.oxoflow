@@ -52,9 +52,17 @@ dbsnp_gz = "test/fixtures/refs/annotations/dbsnp_146.hg38_chr21.vcf.gz"
 # Mutect2 GetPileupSummaries sites + germline resource
 mutect2_vcf = "test/fixtures/refs/annotations/gnomAD.r2.1.1.GRCh38.PASS.AC.AF.only_chr21.vcf.gz"
 mutect2_germline_vcf = "test/fixtures/refs/annotations/gnomAD.r2.1.1.GRCh38.PASS.AC.AF.only_chr21.vcf.gz"
-# Upstream hg38_chr21 has no panel of normals (WES_PON: null) — leave empty
+# Mutect2 panel of normals (PoN) contract: a user-supplied, tabix-indexed
+# VCF is the portable surface. Upstream hg38_chr21 has no PoN (WES_PON:
+# null) — leave empty. `wes_pon` / `wgs_pon` mirror upstream's per-genome
+# WES_PON / WGS_PON keys; `pon` is the run-type-agnostic fallback. When
+# either resolves to a non-empty path, the four Mutect2 callers pass it as
+# `-pon` (GATK `--panel-of-normals`) and fail fast if the file is missing,
+# empty, or lacks a .tbi/.csi index. The upstream PoN build chain
+# (Mutect2_pon.smk / pon_facetsCH) is excluded; see README.
 wes_pon = ""
 wgs_pon = ""
+pon = ""
 
 # BQSR (upstream config['project']['recal_BQSR'] + resources['varanno'][genome]):
 # recal_bqsr = false is the upstream mini-test default (recal_link symlinks the

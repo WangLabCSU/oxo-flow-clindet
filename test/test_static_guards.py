@@ -713,5 +713,35 @@ class StaticGuardMutationTests(unittest.TestCase):
                                       .replace("atomic_write", "x")})
                 self.assertTrue(any(
                     ("%s lacks atomic output publication" % rel) in e for e in errs), errs)
+    def test_pon_contract_mutations_are_caught(self):
+        for name in ("mutect2", "unpaired_mutect2_call", "mutect2_wgs",
+                     "mutect2_call"):
+            with self.subTest(rule=name, mutation="drop-pon-fallback"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                rules[name]["shell"] = src.replace(
+                    'PON_FILE="{config.pon}"', 'PON_FILE=""', 1)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any("must fall back to config.pon" in e
+                                    for e in errs), errs)
+            with self.subTest(rule=name, mutation="drop-index-check"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                mutated = re.sub(r'(?m)^.*\[ -f "\$PON_FILE\.tbi".*$\n', "", src)
+                self.assertNotEqual(mutated, src, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any("must require a tabix/csi index" in e
+                                    for e in errs), errs)
+            with self.subTest(rule=name, mutation="drop-header-check"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                src = rules[name]["shell"]
+                mutated = re.sub(r"(?m)^.*grep -q '\^#CHROM'.*$", "", src)
+                self.assertNotEqual(mutated, src, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any("must clear stale outputs and fail closed on headerless VCF" in e
+                                    for e in errs), errs)
+
 if __name__ == "__main__":
     unittest.main()

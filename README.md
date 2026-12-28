@@ -261,10 +261,10 @@ here can stay at their fixture defaults unless you use that branch.
 
 | Run type | Keys to change |
 |---|---|
-| Common (all) | `output_dir` (default `mini_test`), `genome_version` (default `hg38_chr21`), `reference`, `reference_dict`, `target_bed` (required by `target_bed_index` and the WES/RNA callers; WGS also stages it), `dbsnp`, `dbsnp_indel`, `dbsnp_gz`, `mutect2_vcf`, `mutect2_germline_vcf`; annotation VCF tabix indexes must exist. |
-| WES (default) | Common keys; optionally `known_sites1`/`known_sites2` with `recal_bqsr=true`; set `vep_data` (+ `vep_species`, `vep_cache_version`, `ncbi_build`) and `vep_cache_ready=true` for vcf2maf/MAF/case report. |
-| WGS | Common keys (WGS callers use whole-genome intervals built from the staged `.fai`; `target_bed` is still required by `target_bed_index`/`vcf_norm_muse` inputs, though WGS calling does not restrict intervals to it); WGS SV uses the delly/svaba branch; optional `wgs_pon`, `known_sites*`. |
-| RNA | Common keys plus `rna_gtf` and the four Arriba database keys `arriba_blacklist`, `arriba_known_fusions`, `arriba_protein_domains`, `arriba_cytobands`; `target_bed` is required by the RNA SNV callers and Manta/Strelka; optional `rsem_index`, `kallisto_index`, `salmon_index`, `hmftools_ensembl_data_dir` (30 GB isofox heap / 36 GB declared), `trust4_enabled` + `trust4_f`/`trust4_ref`. |
+| Common (all) | `output_dir` (default `mini_test`), `genome_version` (default `hg38_chr21`), `reference`, `reference_dict`, `target_bed` (required by `target_bed_index` and the WES/RNA callers; WGS also stages it), `dbsnp`, `dbsnp_indel`, `dbsnp_gz`, `mutect2_vcf`, `mutect2_germline_vcf`; annotation VCF tabix indexes must exist. Optional `pon` is the run-type-agnostic Mutect2 panel-of-normals VCF (tabix-indexed); see [Mutect2 panel of normals](#mutect2-panel-of-normals-pon). |
+| WES (default) | Common keys; optional `wes_pon` (per-run override of `pon`); optionally `known_sites1`/`known_sites2` with `recal_bqsr=true`; set `vep_data` (+ `vep_species`, `vep_cache_version`, `ncbi_build`) and `vep_cache_ready=true` for vcf2maf/MAF/case report. |
+| WGS | Common keys (WGS callers use whole-genome intervals built from the staged `.fai`; `target_bed` is still required by `target_bed_index`/`vcf_norm_muse` inputs, though WGS calling does not restrict intervals to it); WGS SV uses the delly/svaba branch; optional `wgs_pon` (per-run override of `pon`), `known_sites*`. |
+| RNA | Common keys plus `rna_gtf` and the four Arriba database keys `arriba_blacklist`, `arriba_known_fusions`, `arriba_protein_domains`, `arriba_cytobands`; `target_bed` is required by the RNA SNV callers and Manta/Strelka; optional `pon`/`wes_pon`; optional `rsem_index`, `kallisto_index`, `salmon_index`, `hmftools_ensembl_data_dir` (30 GB isofox heap / 36 GB declared), `trust4_enabled` + `trust4_f`/`trust4_ref`. |
 | Opt-in CNV | All of `freec_ini_template`, `freec_chr_len_file`, `freec_chr_files`, `sequenza_gc_wiggle`, `ascat_loci_prefix`, `ascat_alleles_prefix`, `ascat_gc_file`, `ascat_rt_file`, `ascat_gender`, `ascat_chroms`, `exomedepth_bed`; set `cnv_enabled=true` and keep `cnv_fixture_fallback=false` for real data. |
 
 All `[config]` keys with defaults and units are visible at the top of
@@ -281,6 +281,51 @@ oxo-flow run main.oxoflow -j 8 --arg output_dir=/scratch/clindet_run \
 Enable the VEP/MAF/case-report tail only after staging the VEP cache and
 passing `--arg vep_cache_ready=true` (plus `vep_data` if it is not at the
 default path).
+
+### Mutect2 panel of normals (PoN)
+
+The portable PoN surface is a **user-supplied, tabix-indexed VCF**. Configure
+it with `--arg pon=/path/to/pon.vcf.gz` (all run types), or with the
+per-genome keys `--arg wes_pon=...` (WES/RNA paired, WES tumor-only and RNA
+Mutect2) or `--arg wgs_pon=...` (WGS Mutect2); a non-empty per-genome key
+wins over `pon`. The four Mutect2 callers (`mutect2`,
+`unpaired_mutect2_call`, `mutect2_wgs`, `mutect2_call`) pass the resolved
+file as GATK `-pon` while still passing `--germline-resource`
+(`mutect2_germline_vcf`; for the unpaired caller the staged germline
+resource input). With no PoN configured they omit `-pon` entirely (the
+shipped `hg38_chr21` fixture has no PoN).
+
+**Fail-fast contract:** a configured PoN must exist, be non-empty, and have
+a sibling `.tbi` or `.csi` index. A missing, empty or unindexed PoN aborts
+the rule before GATK runs, and all Mutect2 callers clear stale outputs and
+fail closed when the tool exits nonzero or writes a missing/headerless VCF.
+
+**How to obtain/build a PoN outside this workflow (public sources):**
+- Use a public resource-bundle PoN such as GATK's
+  `1000g_pon.hg38.vcf.gz`
+  (`https://storage.googleapis.com/gatk-best-practices/somatic-hg38/1000g_pon.hg38.vcf.gz`,
+  bgzip-compressed; create a `.tbi` with `bcftools index -t` if your copy
+  lacks one), matched to your reference build.
+- Or build one outside the workflow from a set of normal samples with GATK4:
+  per-normal `gatk Mutect2 -R <ref.fa> -I <normal.bam> --max-mnp-distance 0
+  -O <normal.vcf.gz>`, then `gatk GenomicsDBImport --genomicsdb-workspace-path
+  <pon_db> -L <intervals> -V <normal1.vcf.gz> -V ...`, then
+  `gatk CreateSomaticPanelOfNormals --germline-resource
+  <gnomad.vcf.gz> -V gendb://<pon_db> -O <pon.vcf.gz>`, and index with
+  `bcftools index -t <pon.vcf.gz>`. See the GATK somatic calling
+  documentation: `https://gatk.broadinstitute.org/hc/en-us/articles/360035531132`.
+
+**Why the upstream build chain is excluded:** the upstream PoN build rules
+(`workflow/{WES,WGS}/rules/rtm/paired/SNV/Mutect2_pon.smk`:
+`call_variants_pon`, `pon_GB`, `M2_CSPN`, plus the PoN-clone `M2_ST`/
+`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter`; and `pon_facetsCH` in
+`workflow/{WES,WGS}/rules/rtm/paired/CNV/facets.smk`) are deliberately not
+ported — **D-class**: they depend on the excluded FACETS family, including
+`snp-pileup`/FACETS container inputs and a hardcoded facility GenomicsDB
+PoN workspace, and the port's `M2_ST`/`M2_SNC` are the existing Mutect2
+chain rather than PoN-building clones. Build or stage a PoN externally as
+above; the port only consumes it.
+
 
 ### Run types (upstream VALID_RUN_TYPES)
 
@@ -630,6 +675,13 @@ boundaries:
   `varscan2_mpileup_wgs`, `vardict_wgs_bed_wgs`, `vardict_paired_mode_wgs`),
   WGS Picard stats, and WGS Manta/Strelka rules — all assert staged-reference
   arguments and failure/stale cleanup.
+- `test/test_pon_contract.py` — executed Mutect2 PoN contract for all four
+  Mutect2 rules (`mutect2`, `unpaired_mutect2_call`, `mutect2_wgs`,
+  `mutect2_call`): no-PoN omits `-pon` while retaining
+  `--germline-resource`, global `pon` fallback and per-run override
+  precedence, `.tbi`/`.csi` acceptance, missing/empty/unindexed PoN
+  fail-fast without invoking GATK, stale-output cleanup, and tool failure /
+  empty / headerless VCF fail-closed branches.
 - `test/test_optional_rna.py` — executed non-STAR/TRUST4 RNA branches:
   `arriba_fusion`, `isofox_call`, `SplitNCigarReads`, RNA
   HaplotypeCaller/Mutect2/FilterMutectCalls, `norm_filter_*`, LoFreq,
@@ -683,6 +735,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 | VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline; fail-closed fallback only with explicit provenance for the mini fixture | Off by default; paired only |
+| Mutect2 PoN contract | Executed `test/test_pon_contract.py` across all four Mutect2 rules with stubs (no-PoN, `pon` fallback/precedence, `.tbi`/`.csi`, missing/empty/unindexed fail-fast, failure/headerless output) | PoN is user-supplied; the upstream PoN build chain is D-class excluded |
 | WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline | Not part of the default WES path |
 | RNA (`run_type=rna`) | Dry-run default/optional stages + executed RNA rule-shell branches offline | RNA remains a draft; splicing excluded |
 | TRUST4 optional stage | Setup/pair rule shells executed offline with pinned commit checks; disabled by default | Enable with `trust4_enabled=true` and references |

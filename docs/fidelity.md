@@ -21,7 +21,7 @@ families. See also [not_ported.md](not_ported.md) and
 | vardict_filter_somatic | `vardict_filter_somatic` | bcftools 1.25 | StrongSomatic/LikelySomatic + `SSF <= 0.05` |
 | varscan2 mpileup/call/processSomatic/filter | `varscan2_mpileup` … `merge_somatic` | varscan 2.4.6, samtools, bcftools | `--strand-filter 1`, `--output-vcf 1`, concat chain |
 | muse_call / muse_sump | `muse_call` / `muse_sump` | muse 2.1.2 (envs/muse.yaml) | `sump -E -n {threads} -D {dbsnp_gz}` |
-| mutect2 chain | `M2_ST`/`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter` | gatk4 (envs/gatk4.yaml) | `-pon` only when `wes_pon` set (upstream hg38_chr21 has none) |
+| mutect2 chain | `M2_ST`/`M2_SNC`/`M2_contam`/`mutect2`/`M2_filter` | gatk4 (envs/gatk4.yaml) | user-supplied tabix-indexed PoN via `wes_pon`/`wgs_pon` overriding `pon`; resolved PoN passed as `-pon` (omitted when empty), `--germline-resource` always passed; fail-fast on missing/empty/unindexed PoN and fail-closed on tool/headerless output; upstream PoN build chain excluded (D-class, needs excluded FACETS family) |
 | unpaired WES callers | `unpaired_mutect2_call` / `M2_filter_unpaired` / `unpaired_call_variants_HaplotypeCaller` / `mark_duplicates_tumor_unpaired` / `unpaired_vardict_single_mode` / `lofreq_somatic_unpaired` / `unpaired_freebayes` | gatk4 4.6.2.0, vardict-java 1.8.3, lofreq 2.1.5, freebayes 1.3.9 (envs/*.yaml) | tumor-only WES branch; caller flags identical to the paired rules |
 | call_config_strelka | `call_config_strelka` | manta | `configManta.py --exome --callRegions`; reads `target_bed_index` staged gz/tbi read-only (no per-pair BED rewrite) |
 | call_strelka_manta_germline | `call_strelka_manta_germline` | strelka2, manta | `configureStrelkaGermlineWorkflow` + `runWorkflow.py`; read-only staged target BED |
@@ -73,6 +73,12 @@ families. See also [not_ported.md](not_ported.md) and
   and WGS Battenberg/ecDNA/VirusScan: custom containers + resource trees
   as above.
 - conpair contamination check: custom conpair_latest.sif container.
+- Mutect2 PoN build chain (`Mutect2_pon.smk`, `pon_facetsCH` in
+  `facets.smk`): D-class excluded because it needs the excluded FACETS
+  family (snp-pileup/FACETS container inputs and a facility GenomicsDB
+  workspace). The port accepts a user-supplied tabix-indexed PoN via
+  `config.pon`/`config.wes_pon`/`config.wgs_pon` (`-pon`, with fail-fast
+  validation); see README `Mutect2 panel of normals (PoN)`.
 - unpaired CNV (upstream `rtm/unpaired/CNV.smk`: freec + purple): the
   ported CNV branch is paired-only (upstream mini-test default
   `somatic_cnv_list: [notrun]`).
