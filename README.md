@@ -24,7 +24,7 @@ mutation flagging → cancer case report (Rmd/knitr) and MultiQC.
 - [Usage](#usage) — quick start, own-data setup, run types, CaVEMan, RNA stages
 - [Outputs and default gates](#outputs-and-default-gates)
 - [Non-human genomes (config parity)](#non-human-genomes-config-parity)
-- [Fidelity and exclusions](docs/fidelity.md) / [Not ported](docs/not_ported.md)
+- [Fidelity and exclusions](docs/fidelity.md) / [Not ported](docs/not_ported.md) / [Gated branch audit](docs/gated_branch_audit.md)
 - [Source](#source)
 - [Test](#test)
 - [Verified scope and limitations](#verified-scope-and-limitations)
@@ -593,6 +593,10 @@ alternative splicing, licensed sentieon/MAJIQ branches, and upstream
 reference-building utilities; they are summarised in the Fidelity document and
 [not_ported.md](docs/not_ported.md). The remaining excluded upstream rule names
 by file are listed in [docs/excluded_rules.md](docs/excluded_rules.md).
+The issue #9 audit ([docs/gated_branch_audit.md](docs/gated_branch_audit.md))
+inventories every gated rule as executed offline, historical+plan,
+plan+static, or aggregator sentinel, and records the excluded CNV/SV/resource
+container families and their upstream blockers.
 
 ## Source
 
@@ -679,13 +683,18 @@ boundaries:
   branches), concurrent read-only index use, and TRUST4 setup/pair rules
   (pre-staged, pinned clone, offline failure, existing non-git/wrong-HEAD
   branches, no pair git).
-- `test/test_optional_wgs.py` — executed gated WGS/SV/CaVEMan branches:
+- `test/test_optional_wgs.py` — 21 tests for executed gated WGS/SV/CaVEMan branches:
   CaVEMan `CM_call`/`CM_flag` staged `.fai`, stale cleanup and empty-log
   fail-closed branch; `CM_cnv` empty-bed stale cleanup and `CM_germ_flag`
   filter, non-empty-headerless, zero-byte-empty, stale and failure branches;
-  `SV_delly`,
-  `SV_delly_germ`, `delly2bnd` (real script with a minimal cyvcf2 boundary
-  stub and breakpoint-base assertions), `SV_svaba`; WGS callers
+  `SV_delly`, `SV_delly_germ`,
+  `SV_delly_sample_tsv`, `SV_delly_filter_somatic`, `SV_delly_to_vcf`,
+  `delly_filter`, `delly2bnd` (real script with a minimal cyvcf2 boundary
+  stub and breakpoint-base assertions), `SV_svaba`, default-off
+  `SV_sansa_anno_svaba`/`SV_sansa_annodelly` and `SV_svanno_svaba` (exact
+  tool flags, temp/atomic outputs, input preflight, stale cleanup, failure
+  injection and malformed/empty/headerless-output fail-closed branches);
+  WGS callers
   (`mutect2_wgs` PON/no-PON, HaplotypeCaller, `M2_ST`/`M2_SNC`/`M2_filter`,
   `varscan2_mpileup_wgs`, `vardict_wgs_bed_wgs`, `vardict_paired_mode_wgs`),
   WGS Picard stats, and WGS Manta/Strelka rules — all assert staged-reference
@@ -777,7 +786,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline (paired subset + tumor-only WES Control-FREEC config/call/plot); fail-closed fallback only with explicit provenance for the mini fixture | Off by default; pair-level gates: paired subset vs tumor-only Control-FREEC; unpaired purple excluded |
 | Mutect2 PoN contract | Executed `test/test_pon_contract.py` across all four Mutect2 rules with stubs (no-PoN, `pon` fallback/precedence, `.tbi`/`.csi`, missing/empty/unindexed fail-fast, failure/headerless output) | PoN is user-supplied; the upstream PoN build chain is D-class excluded |
-| WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline, including paired LUMPY+SVTyper extraction/call/genotyping with stale/failure/rerun and header/content assertions; `envs/lumpy.yaml` is pinned from a linux-64 conda solve | Not part of the default WES path; LUMPY is wired into paired WGS `all_sv` |
+| WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline, including paired LUMPY+SVTyper extraction/call/genotyping with stale/failure/rerun and header/content assertions and the default-off delly/svaba/sansa/SVAnnotate SV branches with rerun/fail-closed checks (`envs/lumpy.yaml` pinned from a linux-64 conda solve; see [docs/gated_branch_audit.md](docs/gated_branch_audit.md)) | Not part of the default WES path; LUMPY is wired into paired WGS `all_sv` |
 | RNA (`run_type=rna`) | Dry-run default/optional stages + executed RNA rule-shell branches offline | RNA remains a draft; splicing excluded |
 | TRUST4 optional stage | Setup/pair rule shells executed offline with pinned commit checks; disabled by default | Enable with `trust4_enabled=true` and references |
 

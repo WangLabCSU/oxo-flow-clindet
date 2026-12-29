@@ -8,8 +8,9 @@
 # config rule in rules/91_wgs_callers.oxoflow emits somaticSV).
 # gridss/BRASS/linx/igcaller/jasmine require the upstream's custom
 # containers and Sanger/HMF reference trees (see README); the upstream
-# sansa-annotation and svaba svanno rules gate on a sansa config that is
-# absent from the mini test — not ported.
+# sansa-annotation and svaba svanno rules are ported but default-off: they
+# gate on config.sansa_db/sansa_g (and svanno_gtf) because the upstream
+# sansa config is absent from the mini test (see docs/gated_branch_audit.md).
 
 [workflow]
 name = "wgs"
@@ -133,11 +134,18 @@ input = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}.samples.tsv" ]
 description = "write tumor/control sample map (upstream SV_delly_sample_tsv)"
 shell = """set -euo pipefail
-bcftools query -l {input[0]} > {output[0]}.samples
+TMP_SAMPLES={output[0]}.samples.tmp
+TMP_OUT={output[0]}.tmp
+trap 'rm -f "$TMP_SAMPLES" "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_SAMPLES" "$TMP_OUT"
+[ -s {input[0]} ] || { echo "ERROR: SV_delly_sample_tsv input BCF missing: {input[0]}" >&2; exit 1; }
+bcftools query -l {input[0]} > "$TMP_SAMPLES"
+[ "$(wc -l < "$TMP_SAMPLES")" -ge 2 ] || { echo "ERROR: SV_delly_sample_tsv needs tumor and control samples: {input[0]}" >&2; exit 1; }
 awk 'NR==1{{print $1"\\ttumor"}}
      NR==2{{print $1"\\tcontrol"}}' \\
-     {output[0]}.samples > {output[0]}
-rm -f {output[0]}.samples"""
+     "$TMP_SAMPLES" > "$TMP_OUT"
+[ -s "$TMP_OUT" ] || { echo "ERROR: SV_delly_sample_tsv produced no sample map: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -150,7 +158,15 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_somatic.bcf" ]
 description = "delly filter -p -f somatic -a 0.05 (upstream SV_delly_filter_somatic)"
-shell = """delly filter -p -f somatic -a 0.05 -s {input.samples} -o {output[0]} {input.bcf}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp.bcf
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+[ -s {input.bcf} ] || { echo "ERROR: SV_delly_filter_somatic input BCF missing: {input.bcf}" >&2; exit 1; }
+[ -s {input.samples} ] || { echo "ERROR: SV_delly_filter_somatic sample map missing: {input.samples}" >&2; exit 1; }
+delly filter -p -f somatic -a 0.05 -s {input.samples} -o "$TMP_OUT" {input.bcf}
+[ -s "$TMP_OUT" ] || { echo "ERROR: SV_delly_filter_somatic produced no output: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/delly.yaml"
 
@@ -161,8 +177,14 @@ input = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_somatic.vcf" ]
 description = "bcftools index + view PASS (upstream SV_delly_to_vcf)"
 shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp.vcf
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+[ -s {input[0]} ] || { echo "ERROR: SV_delly_to_vcf input BCF missing: {input[0]}" >&2; exit 1; }
 bcftools index -f {input[0]}
-bcftools view -f PASS -O v -o {output[0]} {input[0]}"""
+bcftools view -f PASS -O v -o "$TMP_OUT" {input[0]}
+[ -s "$TMP_OUT" ] && grep -q '^#CHROM' "$TMP_OUT" || { echo "ERROR: SV_delly_to_vcf produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -196,7 +218,14 @@ when = "config.run_type == 'wgs' && wildcard.control != ''"
 input = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_somatic.vcf" ]
 output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_filter.vcf" ]
 description = "bcftools filter PASS (upstream WGS delly_filter)"
-shell = """bcftools filter -i 'FILTER="PASS"' {input[0]} > {output[0]}"""
+shell = """set -euo pipefail
+TMP_OUT={output[0]}.tmp.vcf
+trap 'rm -f "$TMP_OUT"' EXIT
+rm -f {output[0]} "$TMP_OUT"
+[ -s {input[0]} ] || { echo "ERROR: delly_filter input VCF missing: {input[0]}" >&2; exit 1; }
+bcftools filter -i 'FILTER="PASS"' -o "$TMP_OUT" {input[0]}
+[ -s "$TMP_OUT" ] && grep -q '^#CHROM' "$TMP_OUT" || { echo "ERROR: delly_filter produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$TMP_OUT" {output[0]}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -400,6 +429,8 @@ conda = "envs/lumpy.yaml"
 # in the upstream repo itself, so the rules are dead code there. The port
 # expresses the same gate as config-key presence: empty sansa_db/sansa_g
 # (and svanno_gtf for SVAnnotate's protein-coding GTF) = the rules never run.
+# All three gated shells are executed offline with deterministic stubs in
+# test/test_optional_wgs.py (see docs/gated_branch_audit.md).
 # Inputs are the port's existing SV producer outputs (svaba somatic sv +
 # delly filter vcf), so DAG edges are plan-time exact matches.
 
@@ -418,7 +449,18 @@ output = [
 resources = { threads = 2, memory = "4G" }
 description = "sansa-annotate the svaba somatic SV calls (upstream WGS anno_svaba: annotate -i Name -g <gene model> -t 10000; sansa is a site-provided binary upstream too — no pinned package)"
 depends_on = ["SV_svaba"]
-shell = """{config.sansa_call} annotate -i Name -g {input.g} -t 10000 -a {output[0]} -o {output[1]} {input.vcf}"""
+shell = """set -euo pipefail
+TMP_BCF={output[0]}.tmp.bcf
+TMP_QUERY={output[1]}.tmp.tsv.gz
+trap 'rm -f "$TMP_BCF" "$TMP_QUERY"' EXIT
+rm -f {output[0]} {output[1]} "$TMP_BCF" "$TMP_QUERY"
+[ -s {input.vcf} ] || { echo "ERROR: SV_sansa_anno_svaba input VCF missing: {input.vcf}" >&2; exit 1; }
+[ -s {input.db} ] || { echo "ERROR: SV_sansa_anno_svaba sansa db missing: {input.db}" >&2; exit 1; }
+[ -s {input.g} ] || { echo "ERROR: SV_sansa_anno_svaba gene model missing: {input.g}" >&2; exit 1; }
+{config.sansa_call} annotate -i Name -g {input.g} -t 10000 -a "$TMP_BCF" -o "$TMP_QUERY" {input.vcf}
+[ -s "$TMP_BCF" ] && [ -s "$TMP_QUERY" ] || { echo "ERROR: SV_sansa_anno_svaba produced no annotation outputs: {output[0]} {output[1]}" >&2; exit 1; }
+mv "$TMP_BCF" {output[0]}
+mv "$TMP_QUERY" {output[1]}"""
 
 [[rules]]
 name = "SV_sansa_annodelly"
@@ -435,7 +477,18 @@ output = [
 resources = { threads = 2, memory = "4G" }
 description = "sansa-annotate the DELLY filtered SV calls (upstream WGS SV_sansa_annodelly)"
 depends_on = ["delly_filter"]
-shell = """{config.sansa_call} annotate -i Name -g {input.g} -t 10000 -a {output[0]} -o {output[1]} {input.vcf}"""
+shell = """set -euo pipefail
+TMP_BCF={output[0]}.tmp.bcf
+TMP_QUERY={output[1]}.tmp.tsv.gz
+trap 'rm -f "$TMP_BCF" "$TMP_QUERY"' EXIT
+rm -f {output[0]} {output[1]} "$TMP_BCF" "$TMP_QUERY"
+[ -s {input.vcf} ] || { echo "ERROR: SV_sansa_annodelly input VCF missing: {input.vcf}" >&2; exit 1; }
+[ -s {input.db} ] || { echo "ERROR: SV_sansa_annodelly sansa db missing: {input.db}" >&2; exit 1; }
+[ -s {input.g} ] || { echo "ERROR: SV_sansa_annodelly gene model missing: {input.g}" >&2; exit 1; }
+{config.sansa_call} annotate -i Name -g {input.g} -t 10000 -a "$TMP_BCF" -o "$TMP_QUERY" {input.vcf}
+[ -s "$TMP_BCF" ] && [ -s "$TMP_QUERY" ] || { echo "ERROR: SV_sansa_annodelly produced no annotation outputs: {output[0]} {output[1]}" >&2; exit 1; }
+mv "$TMP_BCF" {output[0]}
+mv "$TMP_QUERY" {output[1]}"""
 
 [[rules]]
 name = "SV_svanno_svaba"
@@ -454,6 +507,11 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/SV_svanno_svaba.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-gatk SVAnnotate -V {input.vcf} --protein-coding-gtf {input.gtf} -O {output[0]}"""
+rm -f {output[0]}
+[ -s {input.vcf} ] || { echo "ERROR: SV_svanno_svaba input VCF missing: {input.vcf}" >&2; exit 1; }
+[ -s {input.gtf} ] || { echo "ERROR: SV_svanno_svaba GTF missing: {input.gtf}" >&2; exit 1; }
+gatk SVAnnotate -V {input.vcf} --protein-coding-gtf {input.gtf} -O "$SCRATCH/SVAnnotate.vcf"
+[ -s "$SCRATCH/SVAnnotate.vcf" ] && grep -q '^#CHROM' "$SCRATCH/SVAnnotate.vcf" || { echo "ERROR: SV_svanno_svaba produced an empty or headerless VCF: {output[0]}" >&2; exit 1; }
+mv "$SCRATCH/SVAnnotate.vcf" {output[0]}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"

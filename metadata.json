@@ -275,7 +275,6 @@
     "workflow/common/scripts/vcf_functions.py (new in 360c81d6) \u2014 a duplicate, unreferenced copy of helpers already defined in merge_caller_vcfs.py at the pin; no rule imports it",
     "workflow/RNA/scripts/TRUST4.R (new in 360c81d6) \u2014 standalone analysis snippet hardcoded to /public/ClinicalExam/... paths, not wired to any rule",
     ".gitignore '/tmp' entry \u2014 upstream development-only ignore, not applicable to the port",
-    "sansa-annotation (SV_sansa_*) + svaba svanno \u2014 gated on an upstream sansa config absent from the mini test (svanno additionally needs the GTF, empty in the mini test)",
     "telomerecat \u2014 marked 'departed' upstream (workflow/WGS/rules/mapping.smk)",
     "WES rules/filtering.smk select_calls / hard_filter_calls / recalibrate_calls / merge_calls \u2014 upstream dead chain (the `results/genotyped/all.vcf.gz` input has no producer in the tree), so nothing to port"
   ],

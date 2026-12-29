@@ -1018,6 +1018,92 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "split_maf_snp_indel must exit nonzero on validation failure")
         need("singularity" not in b.lower() and "docker" not in b.lower(),
              "split_maf_snp_indel must not use container directives")
+    # ---- WGS SV gated chain + site-config annotations --------------------
+    # The CNV/SV gated branch audit (issue #9) requires every ported gated
+    # SV rule to be rerun-safe and fail-closed, not just gate-checked.
+    for name in ("SV_sansa_anno_svaba", "SV_sansa_annodelly"):
+        b = rules.get(name, {}).get("block", "")
+        sh = rules.get(name, {}).get("shell", "")
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        we = wm.group(1) if wm else ""
+        need("config.run_type == 'wgs'" in we and
+             "wildcard.control != ''" in we and
+             "config.sansa_db != ''" in we and "config.sansa_g != ''" in we,
+             "%s must gate on paired WGS plus non-empty sansa_db/sansa_g" % name)
+        need(sh.startswith("set -euo pipefail"),
+             "%s lacks set -euo pipefail" % name)
+        need("rm -f {output[0]} {output[1]}" in sh and
+             sh.index("rm -f {output[0]} {output[1]}") < sh.index("annotate"),
+             "%s must clear stale annotation outputs before sansa" % name)
+        need('TMP_BCF={output[0]}.tmp.bcf' in sh and
+             'TMP_QUERY={output[1]}.tmp.tsv.gz' in sh and
+             'trap \'rm -f "$TMP_BCF" "$TMP_QUERY"\' EXIT' in sh,
+             "%s lacks per-rule temp outputs + cleanup trap" % name)
+        need("-t 10000" in sh and
+             'annotate -i Name -g {input.g}' in sh and
+             '-a "$TMP_BCF" -o "$TMP_QUERY" {input.vcf}' in sh,
+             "%s must preserve the upstream sansa annotate flags" % name)
+        for tok in ('[ -s {input.vcf} ]', '[ -s {input.db} ]', '[ -s {input.g} ]'):
+            need(tok in sh, "%s lacks input preflight %s" % (name, tok))
+        need('[ -s "$TMP_BCF" ] && [ -s "$TMP_QUERY" ]' in sh and
+             'mv "$TMP_BCF" {output[0]}' in sh and
+             'mv "$TMP_QUERY" {output[1]}' in sh,
+             "%s must validate both outputs before atomic publish" % name)
+        need("|| true" not in sh and "touch " not in sh,
+             "%s must not mask failures or touch placeholders" % name)
+    svanno = rules.get("SV_svanno_svaba", {})
+    svb = svanno.get("block", "")
+    svs = svanno.get("shell", "")
+    wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', svb)
+    we = wm.group(1) if wm else ""
+    need("config.run_type == 'wgs'" in we and
+         "wildcard.control != ''" in we and
+         "config.svanno_gtf != ''" in we,
+         "SV_svanno_svaba must gate on paired WGS plus non-empty svanno_gtf")
+    need(svs.startswith("set -euo pipefail"),
+         "SV_svanno_svaba lacks set -euo pipefail")
+    need("rm -f {output[0]}" in svs and
+         svs.index("rm -f {output[0]}") < svs.index("gatk SVAnnotate"),
+         "SV_svanno_svaba must clear stale output before gatk")
+    need("[ -s {input.gtf} ]" in svs and
+         '-O "$SCRATCH/SVAnnotate.vcf"' in svs and
+         'mv "$SCRATCH/SVAnnotate.vcf" {output[0]}' in svs,
+         "SV_svanno_svaba must stage output in scratch and validate inputs")
+    need('[ -s "$SCRATCH/SVAnnotate.vcf" ] && grep -q \'^#CHROM\'' in svs,
+         "SV_svanno_svaba must validate a non-empty VCF header before publish")
+    need("|| true" not in svs, "SV_svanno_svaba must not mask failures")
+
+    delly_case = {
+        "SV_delly_sample_tsv": [
+            "set -euo pipefail", "TMP_SAMPLES={output[0]}.samples.tmp",
+            "TMP_OUT={output[0]}.tmp", "rm -f {output[0]}",
+            'bcftools query -l {input[0]} > "$TMP_SAMPLES"',
+            '-ge 2', 'mv "$TMP_OUT" {output[0]}'],
+        "SV_delly_filter_somatic": [
+            "set -euo pipefail", "TMP_OUT={output[0]}.tmp.bcf",
+            "rm -f {output[0]}", "[ -s {input.bcf} ]",
+            "[ -s {input.samples} ]",
+            "delly filter -p -f somatic -a 0.05",
+            '-o "$TMP_OUT"', "[ -s \"$TMP_OUT\" ]",
+            'mv "$TMP_OUT" {output[0]}'],
+        "SV_delly_to_vcf": [
+            "set -euo pipefail", "TMP_OUT={output[0]}.tmp.vcf",
+            "rm -f {output[0]}", "[ -s {input[0]} ]",
+            "bcftools index -f {input[0]}",
+            'bcftools view -f PASS -O v -o "$TMP_OUT" {input[0]}',
+            "grep -q '^#CHROM'", 'mv "$TMP_OUT" {output[0]}'],
+        "delly_filter": [
+            "set -euo pipefail", "TMP_OUT={output[0]}.tmp.vcf",
+            "rm -f {output[0]}", "[ -s {input[0]} ]",
+            'bcftools filter -i \'FILTER="PASS"\' -o "$TMP_OUT" {input[0]}',
+            "grep -q '^#CHROM'", 'mv "$TMP_OUT" {output[0]}'],
+    }
+    for name, needles in delly_case.items():
+        sh = rules.get(name, {}).get("shell", "")
+        for tok in needles:
+            need(tok in sh, "%s lacks SV rerun/fail-closed contract: %s" % (name, tok))
+        need("|| true" not in sh and "touch " not in sh,
+             "%s must not mask failures or touch placeholders" % name)
     return errs
 
 
@@ -1295,6 +1381,109 @@ def metadata_contract_errors(meta, rules, main_text=None):
              "metadata requirements should mention isofox_call memory %dM" % alloc)
     return errs
 
+GATED_AUDIT_FAMILY_TOKENS = (
+    "purple", "amber", "cobalt", "FACETS", "gridss", "BRASS", "linx",
+    "igcaller", "jasmine", "sage", "deepvariant", "pindel", "octopus",
+    "UnifiedGeniTyper", "Battenberg", "ecDNA", "VirusScan", "conpair",
+)
+GATED_AUDIT_BLOCKER_TOKENS = (
+    "hmftools.sif", "facets-suite", "hmf_pipeline_resources",
+    "snp-pileup", "conpair_latest.sif", "gridss2", "brass634",
+    "jasminesv", "igcaller-1.2.1.simg",
+)
+GATED_AUDIT_ABSENT_UPSTREAM_RULES = (
+    "paired_amber", "paired_cobalt", "paired_purple", "unpaired_amber",
+    "unpaired_cobalt", "unpaired_purple", "CNA_snp_pileup_nor",
+    "CNA_snp_pileup_tum", "pon_facetsCH", "facets_pileup",
+    "facets_calling", "facets_gene_cna", "facets_annotate_maf",
+    "SV_gridss", "SV_gridss_filter", "gridss_rename_tumor", "SV_brass",
+    "SV_brass_bamstat", "brass_cnv", "brass_pre_merge", "brass_ascat",
+    "paired_linx", "report_linx", "SV_igcaller", "jasmine_merge",
+    "gridss_pre_merge", "manta_pre_merge", "delly_pre_merge",
+    "svaba_pre_merge", "SV_sansa_merge", "paired_sage", "pave_anno_sage",
+    "sage_filter_pass", "paired_pave_filter_pass", "paired_sage_germline",
+    "sage_germline_filter_pass", "deepvariant_somatic_call",
+    "deepvariant_filter_germline", "deepvariant_filter_somatic",
+    "deepvariant_call", "unpaird_deepvariant_call", "deepvariant_norm",
+    "octopus_call_paired", "octopus_paired_somatic",
+    "octopus_paired_germline", "octopus_call_tumor_only", "unpaired_PI_call",
+    "PI_ggz_unpaired", "build_unpaired_fake_bam",
+    "cgppindel_filter_somatic_unpaired", "cgppindel_filter_somatic",
+    "call_variants_UnifiedGenoTyper",
+    "unpaired_call_variants_UnifiedGenoTyper", "CNA_Battenberg",
+    "CNA_Battenberg_v2", "CNA_Battenberg_combine",
+    "CNA_Battenberg_ABSOLUTE_GISTIC", "battenberg_call", "ampliconsuite",
+    "virusbreakend", "conpair_pileup", "conpair_concordance",
+    "conpair_contamination", "conpair",
+)
+GATED_AUDIT_SECTIONS = (
+    "## Excluded CNV/SV/resource families",
+    "## Dry-run gate matrix",
+    "## Executed offline gated branches",
+    "## Historical end-to-end + current dry-run plan",
+    "## Plan + static only",
+    "## Aggregator sentinels",
+    "## Conclusion for issue #9",
+)
+
+
+def gated_audit_contract_errors(rules, meta=None, docs_text=None,
+                                not_ported_text=None, fidelity_text=None):
+    """Issue #9 audit contract: every gated rule is inventoried, the excluded
+    CNV/SV/resource families are documented consistently, and none of their
+    upstream rules leaks into the port."""
+    errs = []
+
+    def need(cond, msg):
+        if not cond:
+            errs.append(msg)
+
+    if meta is None:
+        meta = json.loads((ROOT / "metadata.json").read_text())
+    if docs_text is None:
+        docs_text = (ROOT / "docs/gated_branch_audit.md").read_text()
+    if not_ported_text is None:
+        not_ported_text = (ROOT / "docs/not_ported.md").read_text()
+    if fidelity_text is None:
+        fidelity_text = (ROOT / "docs/fidelity.md").read_text()
+
+    for section in GATED_AUDIT_SECTIONS:
+        need(section in docs_text,
+             "docs/gated_branch_audit.md missing section: %s" % section)
+
+    gated = sorted(n for n, r in rules.items()
+                   if re.search(r"(?m)^when\s*=", r.get("block", "")))
+    missing = [n for n in gated if ("`%s`" % n) not in docs_text]
+    need(not missing,
+         "docs/gated_branch_audit.md missing gated rule inventory: %s" %
+         ", ".join(missing[:8]) + (" ..." if len(missing) > 8 else ""))
+
+    meta_excluded = "\n".join(meta.get("excluded", []))
+    meta_na = "\n".join(meta.get("not_applicable", []))
+    for token in GATED_AUDIT_FAMILY_TOKENS:
+        for label, text in (
+                ("metadata.json excluded", meta_excluded),
+                ("docs/not_ported.md", not_ported_text),
+                ("docs/fidelity.md", fidelity_text),
+                ("docs/gated_branch_audit.md", docs_text)):
+            need(token in text,
+                 "%s must document excluded #9 family token %s" %
+                 (label, token))
+    for token in GATED_AUDIT_BLOCKER_TOKENS:
+        need(token in docs_text,
+             "docs/gated_branch_audit.md must record upstream blocker %s" %
+             token)
+    for name in GATED_AUDIT_ABSENT_UPSTREAM_RULES:
+        need(name not in rules,
+             "excluded #9 upstream rule %s must not be ported" % name)
+        need(("`%s`" % name) in docs_text,
+             "docs/gated_branch_audit.md must name excluded upstream rule %s" %
+             name)
+    need("sansa-annotation" not in meta_na and "SV_sansa" not in meta_na,
+         "metadata not_applicable must not list ported sansa/SVAnnotate rules")
+    return errs
+
+
 def main():
     meta = json.loads((ROOT / "metadata.json").read_text())
     rules = parse_rules()
@@ -1338,6 +1527,8 @@ def main():
     for e in metadata_contract_errors(meta, rules, main_text=(ROOT / "main.oxoflow").read_text()):
         check(False, e)
     for e in excluded_docs_contract_errors():
+        check(False, e)
+    for e in gated_audit_contract_errors(rules, meta):
         check(False, e)
     for e in readme_contract_errors(rules):
         check(False, e)

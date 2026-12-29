@@ -68,3 +68,18 @@ when `cnv_fixture_fallback = true` and the error matches a known fixture
 signature, writing an explicit `*.fixture_fallback` provenance note (and
 ExomeDepth `*.zero_calls` for legitimate zero-call results). Real-data
 runs take the verbatim upstream path.
+
+## Issue #9 gated-branch audit (2026-12-28)
+
+The gated-branch audit is recorded in
+[gated_branch_audit.md](gated_branch_audit.md): it lists every gated rule
+as executed offline (130 gated + 2 ungated rules total, including the
+hardened delly/svaba/sansa/SVAnnotate SV branches and the #8 tumor-only
+Control-FREEC, #16 LUMPY/SVTyper, ngs-bits QC, split-MAF and Mutect2 PoN
+contract branches), historical end-to-end + dry-run plan (47), plan + static
+only (21), or aggregator sentinel (7), and
+records the excluded CNV/SV/resource container families with upstream rule
+names and blockers. The dry-run gate matrix was produced with oxo-flow
+0.38.1 on the combined stack. Plan evidence is not a substitute for executed
+tests; the static-only and historical lists are explicit gaps, not claimed
+execution.

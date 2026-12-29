@@ -52,14 +52,17 @@ families. See also [not_ported.md](not_ported.md) and
 | WGS callers (no exome restrictions) | `rules/91_wgs_callers.oxoflow` | gatk4/muse/vardict/varscan/strelka2/manta (conda envs) | no exome `--intervals`/`--callRegions`/`--exome`; Manta emits somaticSV; germline Strelka takes BOTH bams (WES: normal only) and merges real `{pair_id}_T`/`{pair_id}_NC` headers (`_wgs`); WGS regions BED is built once from the staged reference `.fai` (`vardict_wgs_bed_wgs`) and shared by WGS VarDict and `M2_ST_wgs`/`M2_SNC_wgs` GetPileupSummaries (`-L {input.regions}`, never the exome `target_bed`; GATK requires intervals, so the whole-genome BED supplies them without exome restriction); WGS MuSE intentionally no target filter |
 | RNA STAR | `STAR_index` + `STAR_1_pass` / `STAR_arriba_map` / `STAR_mut_map` / `STAR_isofox_map` | STAR 2.7.11b | one-time `STAR_index` under output_dir; per-pair reads `{rna_r1}`/`{rna_r2}` from `samplesheet.csv`; per-pair rules consume index read-only; `SJ.filt` keeps all contigs (no chr1/2/X/Y regex); `STAR_isofox_map` is gated on a non-empty `hmftools_ensembl_data_dir` |
 | WGS picard_collect_wgs / picard_flength_wgs | `picard_collect_wgs_{tumor,normal}` / `picard_flength_wgs_{tumor,normal}` | picard | CollectWgsMetrics + CollectInsertSizeMetrics (telomerecat is "departed" upstream — not ported) |
-| SV_delly chain | `SV_delly` → `SV_delly_sample_tsv` → `SV_delly_filter_somatic` → `SV_delly_to_vcf` → `delly_filter` → `delly2bnd` | delly 1.7.2 (envs/delly.yaml), bcftools | verbatim; `delly2bnd.py` verbatim (upstream env lacks cyvcf2 — added to envs/clindet.yaml, upstream bug) |
+| SV_delly chain | `SV_delly` → `SV_delly_sample_tsv` → `SV_delly_filter_somatic` → `SV_delly_to_vcf` → `delly_filter` → `delly2bnd` | delly 1.7.2 (envs/delly.yaml), bcftools | `delly2bnd.py` verbatim (upstream env lacks cyvcf2 — added to envs/clindet.yaml, upstream bug); sample-map/filter/VCF rules hardened with strict mode, temp/atomic publish, stale cleanup, input preflight and header/output validation; executed offline in `test_optional_wgs.py` |
 | SV_svaba | `SV_svaba` | svaba 1.2.0 (envs/svaba.yaml) | verbatim run |
 | LUMPY + SVTyper | `extract_lumpy_evidence_tumor` / `extract_lumpy_evidence_normal` / `lumpy_call_paired` / `lumpy_svtyper_paired` | lumpy-sv 0.3.1, svtyper 0.7.1, samtools 1.18 (envs/lumpy.yaml) | upstream `lumpy.smk` is not included by `SV.smk` (off-default/dead upstream); port runs it on WGS paired pairs and wires the SVTyper VCF into `all_sv`; upstream split per `{sample}-{group}` evidence is split into tumor/normal rules due to the port's pair wildcard; `lumpy_call_paired` uses lumpyexpress `-B/-S/-D` with isolated `-T` scratch; `lumpy_svtyper_paired` fixes upstream's nonexistent `results/alignment/paired/...dedup.bam` inputs to the port's recal BAMs/indexes; both call tools validate the VCF header before publish and clear stale outputs |
-| sansa-annotation (svaba + delly) | `SV_sansa_anno_svaba` / `SV_sansa_annodelly` | site-provided sansa binary (`sansa_call`) | gated on `sansa_db`/`sansa_g` being set (upstream gates on the sansa software config being present — absent upstream by default, so off by default here too; zero instances without the keys) |
-| svanno (gatk SVAnnotate) | `SV_svanno_svaba` | gatk4 4.6.2.0 (envs/gatk4.yaml) | gated on `svanno_gtf` (protein-coding GTF); zero instances without the key |
+| sansa-annotation (svaba + delly) | `SV_sansa_anno_svaba` / `SV_sansa_annodelly` | site-provided sansa binary (`sansa_call`) | gated on `sansa_db`/`sansa_g` being set (upstream gates on the sansa software config being present — absent upstream by default, so off by default here too; zero instances without the keys); strict/temp/atomic publish, stale cleanup, input preflight and output validation; exercised with deterministic stubs in `test_optional_wgs.py` |
+| svanno (gatk SVAnnotate) | `SV_svanno_svaba` | gatk4 4.6.2.0 (envs/gatk4.yaml) | gated on `svanno_gtf` (protein-coding GTF); zero instances without the key; scratch output, stale cleanup, GTF/VCF header validation; exercised with deterministic stubs in `test_optional_wgs.py` |
 | Manta SV | `call_config_strelka` (WGS) | manta | `somaticSV.vcf.gz` from the WGS Manta run (upstream SV list entry 'Manta') |
 
 ## Broad exclusion families (summary)
+
+See [gated_branch_audit.md](gated_branch_audit.md) for the issue #9
+per-rule execution/static audit and the dry-run gate matrix.
 
 **Not ported** (upstream branches with reasons):
 - CNV purple/amber/cobalt: HMF tools run in the upstream's custom
@@ -72,8 +75,9 @@ families. See also [not_ported.md](not_ported.md) and
   tools without conda packages; SM_check / CNA_Battenberg are marked
   "for future development" upstream (Battenberg needs cgpbattenberg371.sif
   + 1000G impute reference data).
-- SV gridss/BRASS/linx/igv-caller/jasmine: custom containers (gridss2/
-  brass634/jasminesv sifs) + Sanger VAGrENT/BRASS and HMF resource trees.
+- SV gridss/BRASS/linx/igcaller/jasmine: custom containers (gridss2/
+  brass634/jasminesv sifs, igcaller-1.2.1.simg) + Sanger VAGrENT/BRASS and
+  HMF resource trees.
   (LUMPY+SVTyper is ported via `envs/lumpy.yaml`; see the mapping table.)
 - WGS unpaired callers (sage/deepvariant/pindel/octopus/UnifiedGeniTyper)
   and WGS Battenberg/ecDNA/VirusScan: custom containers + resource trees
