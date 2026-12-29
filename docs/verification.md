@@ -72,6 +72,16 @@ also treats an exit-0 ratio with data rows but no plottable baseline window
 shape) as a degenerate signature: fail-closed by default, explicit fallback
 only with the flag. Real-data runs take the verbatim upstream path.
 
+## Symlink and staging rules fail closed
+
+Rules that publish symlinks (`reference_index`, `known_sites_index`,
+`recal_link_normal`/`tumor`/`tumor_unpaired`, and RNA `link_bam`) validate
+non-empty inputs before calling `realpath`. GNU `realpath` resolves a missing
+final component and `ln` would otherwise exit 0 with a dangling symlink; the
+guards clear stale outputs, quote `realpath` arguments, and fail closed with
+a `missing or empty input` error. Executed tests cover missing and empty
+inputs for all six rules, and static mutation guards enforce the contract.
+
 ## Live branch verification (2026-12-30)
 
 Isolated mini-fixture runs on the bench host with oxo-flow 0.38.1 and
