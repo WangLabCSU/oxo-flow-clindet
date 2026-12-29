@@ -271,7 +271,7 @@ path = "rules/rna/60_vcf2maf_merge.oxoflow"
 # Targets (upstream wrapper rule all per run type):
 #   wes/wgs paired: all_vcf (merge_paired_vcf) + VEP-gated `all`
 #   wes unpaired:   all_unpaired + VEP-gated all_unpaired_maf
-#   wgs:            all_sv (per-caller SV outputs; the jasmine merge needs
+#   wgs:            all_sv (delly/svaba/Manta/LUMPY SV outputs; jasmine merge needs
 #                   the upstream's custom jasminesv container)
 #   CNV:            all_cnv (paired, cnv_enabled gate) +
 #                   all_cnv_unpaired (tumor-only WES Control-FREEC)
@@ -312,7 +312,8 @@ expand_inputs = [
     { pattern = "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_filter_bnd.vcf", variables = {} },
     { pattern = "{config.output_dir}/{config.genome_version}/results/sv/paired/DELLY/{pair_id}/SV_delly_{pair_id}_germ.vcf", variables = {} },
     { pattern = "{config.output_dir}/{config.genome_version}/results/sv/paired/svaba/{pair_id}/{pair_id}.svaba.somatic.sv.vcf", variables = {} },
-    { pattern = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/somaticSV.vcf.gz", variables = {} }
+    { pattern = "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Manta/results/variants/somaticSV.vcf.gz", variables = {} },
+    { pattern = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf", variables = {} }
 ]
 output = ["{config.output_dir}/{config.genome_version}/results/all_sv_{pair_id}.done"]
 when = "config.run_type == 'wgs' && wildcard.control != ''"

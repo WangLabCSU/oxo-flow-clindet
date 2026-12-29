@@ -790,6 +790,106 @@ class StaticGuardMutationTests(unittest.TestCase):
                                    src.replace("remove_section('control')", "pass")})
             self.assertTrue(any("config_freec.py must remove [control]" in e
                                 for e in errs), errs)
+    def test_lumpy_port_guards_are_caught(self):
+        lumpy_rules = ("extract_lumpy_evidence_tumor",
+                       "extract_lumpy_evidence_normal",
+                       "lumpy_call_paired", "lumpy_svtyper_paired")
+        for name in lumpy_rules:
+            with self.subTest(rule=name, mutation="gate"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "wildcard.control != ''", "wildcard.control == ''", 1)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must gate on WGS paired runs" % name) in e for e in errs), errs)
+            with self.subTest(rule=name, mutation="env"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    'conda = "envs/lumpy.yaml"', 'conda = "envs/delly.yaml"')
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must use envs/lumpy.yaml" % name) in e for e in errs), errs)
+            with self.subTest(rule=name, mutation="trap"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "trap 'rm -rf \"$SCRATCH\"' EXIT", "trap ':' EXIT")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s lacks scratch cleanup trap" % name) in e for e in errs), errs)
+        for name in ("extract_lumpy_evidence_tumor",
+                     "extract_lumpy_evidence_normal"):
+            with self.subTest(rule=name, mutation="filter"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "-F 1294", "-F 4")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must extract LUMPY discordant evidence (-F 1294 -f 1)"
+                     % name) in e for e in errs), errs)
+            with self.subTest(rule=name, mutation="splitreads"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    "extractSplitReads_BwaMem -i stdin", "cat")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must extract LUMPY split-read evidence" % name) in e
+                    for e in errs), errs)
+        with self.subTest(rule="lumpy_call_paired", mutation="args"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["lumpy_call_paired"]["shell"] = rules["lumpy_call_paired"]["shell"].replace(
+                "-B {input.Tum},{input.NC}", "-B {input.Tum}")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "lumpy_call_paired must pass tumor and normal BAMs via -B" in e
+                for e in errs), errs)
+        with self.subTest(rule="lumpy_call_paired", mutation="scratch-temp"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["lumpy_call_paired"]["shell"] = rules["lumpy_call_paired"]["shell"].replace(
+                '-T "$SCRATCH/lumpy_tmp"', "")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "lumpy_call_paired must keep lumpyexpress temp/output inside scratch" in e
+                for e in errs), errs)
+        with self.subTest(rule="lumpy_call_paired", mutation="vcf-header"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["lumpy_call_paired"]["shell"] = rules["lumpy_call_paired"]["shell"].replace(
+                "grep -q '^#CHROM'", "true")
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "lumpy_call_paired must validate the VCF header before publishing" in e
+                for e in errs), errs)
+        with self.subTest(rule="lumpy_svtyper_paired", mutation="zero-variant"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["lumpy_svtyper_paired"]["shell"] = (
+                rules["lumpy_svtyper_paired"]["shell"].replace(
+                    "! grep -q '^[^#]' {input.vcf}", "true"))
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "lumpy_svtyper_paired must validate the VCF header before publishing" in e
+                for e in errs), errs)
+        with self.subTest(rule="lumpy_svtyper_paired", mutation="upstream-bam-path"):
+            rules = copy.deepcopy(check_static.parse_rules())
+            rules["lumpy_svtyper_paired"]["block"] = (
+                rules["lumpy_svtyper_paired"]["block"].replace(
+                    "results/recal/paired/{pair_id}-T.bam",
+                    "results/alignment/paired/{pair_id}/{pair_id}-T.dedup.bam"))
+            errs = check_static.audit_guard_errors(rules)
+            self.assertTrue(any(
+                "lumpy_svtyper_paired must consume the port recal BAMs and indexes" in e
+                for e in errs), errs)
+            self.assertTrue(any(
+                "lumpy_svtyper_paired must not use upstream's missing dedup BAM paths" in e
+                for e in errs), errs)
+        with self.subTest(rule="all_sv", mutation="all-sv"):
+            main = check_static.ROOT.joinpath("main.oxoflow").read_text()
+            mutated = main.replace(
+                ',\n    { pattern = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf", variables = {} }',
+                "")
+            self.assertNotEqual(mutated, main)
+            errs = check_static.audit_guard_errors(self.rules, main_text=mutated)
+            self.assertTrue(any(
+                "all_sv must include the LUMPY SVTyper VCF" in e for e in errs), errs)
+
 
 if __name__ == "__main__":
     unittest.main()

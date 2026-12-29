@@ -332,7 +332,7 @@ above; the port only consumes it.
 | run_type | Tree |
 |---|---|
 | `wes` (default) | paired WES for pairs with a control; **tumor-only WES for pairs without** (seven portable callers: Mutect2, HaplotypeCaller, varscan2, Strelka+Manta, vardict, lofreq, freebayes) — upstream's sample-sheet-derived branches, one DAG |
-| `wgs` | WGS metrics + the paired callers with WGS config (`rules/91_wgs_callers.oxoflow` — no `--intervals`/`--callRegions`/`--exome`, Manta `somaticSV`) + delly/svaba SV chains (`rules/90_wgs.oxoflow`) |
+| `wgs` | WGS metrics + the paired callers with WGS config (`rules/91_wgs_callers.oxoflow` — no `--intervals`/`--callRegions`/`--exome`, Manta `somaticSV`) + delly/svaba SV chains (`rules/90_wgs.oxoflow`; LUMPY+SVTyper via `envs/lumpy.yaml`, including LUMPY/SVTyper in `all_sv`) |
 | `rna` | fastp → STAR (arriba + mutation maps) → arriba fusion → SplitNCigarReads → unpaired SNV callers → VEP-gated MAF tail (upstream default stages `arriba` + `call_mut`) |
 
 Upstream also defines `build_b37`/`build_hg38` (reference builders) and
@@ -489,6 +489,7 @@ All paths below are relative to
 │   ├── fusion/{pair_id}_arriba_fusion.{tsv,pdf}                 # RNA arriba (run_type=rna)
 │   ├── IG/TRUST4/{pair_id}_report.tsv                           # RNA TRUST4 (optional)
 │   ├── summary/isofox/{pair_id}/                                # RNA isofox (optional hmftools)
+│   ├── sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf  # LUMPY+SVTyper paired WGS SV (all_sv)
 │   ├── stats/paired/wgs_metrics/         # flagstat + WGS metrics / insert sizes
 │   ├── stats/paired/wes_metrics/         # WES CollectHsMetrics
 │   ├── report/{pair_id}/{pair_id}_cancer_report.html  # run_report=true + VEP gate
@@ -636,7 +637,7 @@ bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage d
 `test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
 `PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
-(offline static assertions: metadata scope matches the 199 rule names,
+(offline static assertions: metadata scope matches the 203 rule names,
 README prerequisites/output-tree/metadata consistency and internal anchors,
 guarded Manta/Strelka runDir cleanup, isofox memory headroom,
 per-rule Java scratch dirs, strict shell guards/validations,
@@ -693,6 +694,14 @@ boundaries:
   precedence, `.tbi`/`.csi` acceptance, missing/empty/unindexed PoN
   fail-fast without invoking GATK, stale-output cleanup, and tool failure /
   empty / headerless VCF fail-closed branches.
+- `test/test_lumpy.py` — executed WGS paired LUMPY+SVTyper chain:
+  `extract_lumpy_evidence_{tumor,normal}` (1294/paired-read discordant filter,
+  `extractSplitReads_BwaMem`, scratch sort/index, numeric content, failure and
+  missing-index fail-closed), `lumpy_call_paired` (exact `-B/-S/-D` paired
+  arguments, isolated `-T`/`-o` scratch, VCF numeric/PASS assertions,
+  failure/empty/headerless fail-closed, rerun) and `lumpy_svtyper_paired`
+  (recal BAM pair arguments, genotype numeric assertions, isolated `TMPDIR`,
+  zero-variant header-only publish, failure/empty/headerless fail-closed, rerun).
 - `test/test_optional_rna.py` — executed non-STAR/TRUST4 RNA branches:
   `arriba_fusion`, `isofox_call`, `SplitNCigarReads`, RNA
   HaplotypeCaller/Mutect2/FilterMutectCalls, `norm_filter_*`, LoFreq,
@@ -751,7 +760,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
 | CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline (paired subset + tumor-only WES Control-FREEC config/call/plot); fail-closed fallback only with explicit provenance for the mini fixture | Off by default; pair-level gates: paired subset vs tumor-only Control-FREEC; unpaired purple excluded |
 | Mutect2 PoN contract | Executed `test/test_pon_contract.py` across all four Mutect2 rules with stubs (no-PoN, `pon` fallback/precedence, `.tbi`/`.csi`, missing/empty/unindexed fail-fast, failure/headerless output) | PoN is user-supplied; the upstream PoN build chain is D-class excluded |
-| WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline | Not part of the default WES path |
+| WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline, including paired LUMPY+SVTyper extraction/call/genotyping with stale/failure/rerun and header/content assertions; `envs/lumpy.yaml` is pinned from a linux-64 conda solve | Not part of the default WES path; LUMPY is wired into paired WGS `all_sv` |
 | RNA (`run_type=rna`) | Dry-run default/optional stages + executed RNA rule-shell branches offline | RNA remains a draft; splicing excluded |
 | TRUST4 optional stage | Setup/pair rule shells executed offline with pinned commit checks; disabled by default | Enable with `trust4_enabled=true` and references |
 

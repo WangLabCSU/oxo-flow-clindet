@@ -3,9 +3,9 @@
 # SV/{delly,svaba}.smk. telomerecat is marked "departed" upstream — not
 # ported.
 #
-# SV scope: delly (full 7-rule chain incl. germ) + svaba (core run) + Manta
-# SV (the WGS Manta config rule in rules/91_wgs_callers.oxoflow emits
-# somaticSV).
+# SV scope: delly (full 7-rule chain incl. germ) + svaba (core run) + lumpy
+# (evidence extraction, lumpyexpress, svtyper) + Manta SV (the WGS Manta
+# config rule in rules/91_wgs_callers.oxoflow emits somaticSV).
 # gridss/BRASS/linx/igcaller/jasmine require the upstream's custom
 # containers and Sanger/HMF reference trees (see README); the upstream
 # sansa-annotation and svaba svanno rules gate on a sansa config that is
@@ -241,6 +241,158 @@ svaba run -t {input.Tum} -n {input.NC} -p {threads} -D {input.dbsnp_indel} -a {c
 # upstream runs svaba in its custom svaba.sif; the port uses conda
 # envs/svaba.yaml (bioconda svaba 1.2.0, h69ac913_1)
 conda = "envs/svaba.yaml"
+
+# ------------------------------------------------------------ lumpy ----
+# Upstream workflow/WGS/rules/rtm/paired/SV/lumpy.smk is not included by
+# SV.smk upstream (off-default/dead file); the port nevertheless provides the
+# conda-portable chain for WGS paired runs. Inputs use the port's recal BAMs
+# and their staged indexes (upstream's lumpy_svtyper_paired referenced
+# results/alignment/.../{sample}-T.dedup.bam(.bai), which does not exist in
+# the upstream tree). The mixed tumor/normal evidence is split into two rules
+# so the upstream per-sample isolation maps cleanly onto the port's pair
+# wildcard; each writes into its own scratch directory and validates before
+# publishing. lumpyexpress writes an output VCF with its own temporary tree
+# (-T) under the rule scratch, never beside inputs.
+[[rules]]
+name = "extract_lumpy_evidence_tumor"
+when = "config.run_type == 'wgs' && wildcard.control != ''"
+input = {
+    bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam"
+}
+output = [
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.discordants.bam",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.discordants.bam.bai",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.splitters.bam",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.splitters.bam.bai"
+]
+resources = { threads = 4 }
+description = "extract LUMPY discordant/split-read evidence from tumor recal BAM (upstream WGS extract_lumpy_evidence)"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/extract_lumpy_evidence_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]} {output[1]} {output[2]} {output[3]}
+samtools view -@ {threads} -b -F 1294 -f 1 {input.bam} \
+  | samtools sort -@ {threads} -T "$SCRATCH/sort_disc" -o "$SCRATCH/discordants.bam" -
+samtools index -@ {threads} "$SCRATCH/discordants.bam"
+samtools view -@ {threads} -h {input.bam} \
+  | extractSplitReads_BwaMem -i stdin \
+  | samtools sort -@ {threads} -T "$SCRATCH/sort_spl" -o "$SCRATCH/splitters.bam" -
+samtools index -@ {threads} "$SCRATCH/splitters.bam"
+[ -s "$SCRATCH/discordants.bam" ] && [ -s "$SCRATCH/discordants.bam.bai" ] \
+  && [ -s "$SCRATCH/splitters.bam" ] && [ -s "$SCRATCH/splitters.bam.bai" ] \
+  || { echo "ERROR: extract_lumpy_evidence_tumor produced incomplete evidence: {output[0]} {output[2]}" >&2; exit 1; }
+mv "$SCRATCH/discordants.bam" {output[0]}
+mv "$SCRATCH/discordants.bam.bai" {output[1]}
+mv "$SCRATCH/splitters.bam" {output[2]}
+mv "$SCRATCH/splitters.bam.bai" {output[3]}"""
+[rules.environment]
+conda = "envs/lumpy.yaml"
+
+[[rules]]
+name = "extract_lumpy_evidence_normal"
+when = "config.run_type == 'wgs' && wildcard.control != ''"
+input = {
+    bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
+}
+output = [
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.discordants.bam",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.discordants.bam.bai",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.splitters.bam",
+    "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.splitters.bam.bai"
+]
+resources = { threads = 4 }
+description = "extract LUMPY discordant/split-read evidence from normal recal BAM (upstream WGS extract_lumpy_evidence)"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/extract_lumpy_evidence_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]} {output[1]} {output[2]} {output[3]}
+samtools view -@ {threads} -b -F 1294 -f 1 {input.bam} \
+  | samtools sort -@ {threads} -T "$SCRATCH/sort_disc" -o "$SCRATCH/discordants.bam" -
+samtools index -@ {threads} "$SCRATCH/discordants.bam"
+samtools view -@ {threads} -h {input.bam} \
+  | extractSplitReads_BwaMem -i stdin \
+  | samtools sort -@ {threads} -T "$SCRATCH/sort_spl" -o "$SCRATCH/splitters.bam" -
+samtools index -@ {threads} "$SCRATCH/splitters.bam"
+[ -s "$SCRATCH/discordants.bam" ] && [ -s "$SCRATCH/discordants.bam.bai" ] \
+  && [ -s "$SCRATCH/splitters.bam" ] && [ -s "$SCRATCH/splitters.bam.bai" ] \
+  || { echo "ERROR: extract_lumpy_evidence_normal produced incomplete evidence: {output[0]} {output[2]}" >&2; exit 1; }
+mv "$SCRATCH/discordants.bam" {output[0]}
+mv "$SCRATCH/discordants.bam.bai" {output[1]}
+mv "$SCRATCH/splitters.bam" {output[2]}
+mv "$SCRATCH/splitters.bam.bai" {output[3]}"""
+[rules.environment]
+conda = "envs/lumpy.yaml"
+
+[[rules]]
+name = "lumpy_call_paired"
+when = "config.run_type == 'wgs' && wildcard.control != ''"
+input = {
+    Tum = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
+    NC = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
+    tumour_discordants = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.discordants.bam",
+    tumour_splitters = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-T.splitters.bam",
+    normal_discordants = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.discordants.bam",
+    normal_splitters = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/evidence/{pair_id}-NC.splitters.bam"
+}
+output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.vcf" ]
+resources = { threads = 8 }
+description = "lumpyexpress paired SV call (upstream WGS lumpy_call_paired; isolated -T temp dir, output published only after VCF validation)"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/lumpy_call_paired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]}
+if ! lumpyexpress \
+    -B {input.Tum},{input.NC} \
+    -S {input.tumour_splitters},{input.normal_splitters} \
+    -D {input.tumour_discordants},{input.normal_discordants} \
+    -T "$SCRATCH/lumpy_tmp" \
+    -o "$SCRATCH/lumpy.vcf" > "$SCRATCH/lumpyexpress.log" 2>&1; then
+    cat "$SCRATCH/lumpyexpress.log" >&2
+    exit 1
+fi
+[ -s "$SCRATCH/lumpy.vcf" ] && grep -q '^#CHROM' "$SCRATCH/lumpy.vcf" \
+  || { echo "ERROR: lumpyexpress produced no valid VCF: {output[0]}" >&2; cat "$SCRATCH/lumpyexpress.log" >&2; exit 1; }
+mv "$SCRATCH/lumpy.vcf" {output[0]}"""
+[rules.environment]
+conda = "envs/lumpy.yaml"
+
+[[rules]]
+name = "lumpy_svtyper_paired"
+when = "config.run_type == 'wgs' && wildcard.control != ''"
+input = {
+    vcf = "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.vcf",
+    tumour_bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
+    tumour_bai = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam.bai",
+    normal_bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
+    normal_bai = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam.bai"
+}
+output = [ "{config.output_dir}/{config.genome_version}/results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf" ]
+resources = { threads = 4 }
+description = "svtyper genotype LUMPY SV calls using port recal BAMs (upstream WGS lumpy_svtyper_paired; missing alignment/paired dedup paths fixed to recal BAMs)"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/lumpy_svtyper_paired.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]}
+export TMPDIR="$SCRATCH"
+if ! svtyper \
+    -i {input.vcf} \
+    -B {input.tumour_bam},{input.normal_bam} \
+    -o "$SCRATCH/svtyper.vcf" > "$SCRATCH/svtyper.log" 2>&1; then
+    cat "$SCRATCH/svtyper.log" >&2
+    exit 1
+fi
+# svtyper emits a 0-byte file when the input VCF has no data records; publish
+# the input header as a valid zero-variant VCF in that case, but still fail
+# closed if a non-empty input loses its records or the header is missing.
+if [ ! -s "$SCRATCH/svtyper.vcf" ] && grep -q '^#CHROM' {input.vcf} \
+    && ! grep -q '^[^#]' {input.vcf}; then
+    grep '^#' {input.vcf} > "$SCRATCH/svtyper.vcf"
+fi
+[ -s "$SCRATCH/svtyper.vcf" ] && grep -q '^#CHROM' "$SCRATCH/svtyper.vcf" \
+  || { echo "ERROR: svtyper produced no valid VCF: {output[0]}" >&2; cat "$SCRATCH/svtyper.log" >&2; exit 1; }
+mv "$SCRATCH/svtyper.vcf" {output[0]}"""
+[rules.environment]
+conda = "envs/lumpy.yaml"
 
 # ------------------------------------------------- SV annotation ----
 # sansa-annotation + svanno: upstream gates these on the sansa
