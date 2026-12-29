@@ -1030,5 +1030,56 @@ class StaticGuardMutationTests(unittest.TestCase):
             "run_cancer_report must pass --param ngs_bit_mapqc_tumor" in e
             for e in errs), errs)
 
+    def test_split_maf_guards_are_caught(self):
+        gate = ("((config.run_type == 'wes' && wildcard.control != '') || "
+                "(config.run_type == 'wgs' && wildcard.control != '')) "
+                "&& (config.vep_cache_ready)")
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["block"] = rules[
+            "split_maf_snp_indel"]["block"].replace(gate, "true")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must gate on paired WES/WGS + vep_cache_ready" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["block"] = rules[
+            "split_maf_snp_indel"]["block"].replace(
+                'conda = "envs/clindet.yaml"', 'conda = "envs/clindet_mut.yaml"')
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must use envs/clindet.yaml" in e for e in errs),
+            errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["shell"] = rules[
+            "split_maf_snp_indel"]["shell"].replace(
+                "rm -f {output[0]} {output[1]}", ":", 1)
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must clear stale outputs before Rscript" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["shell"] = rules[
+            "split_maf_snp_indel"]["shell"].replace(
+                "scripts/split_maf.R", "scripts/merge_maf.R")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must invoke scripts/split_maf.R via smk.R" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["shell"] = rules[
+            "split_maf_snp_indel"]["shell"].replace(
+                "[ -s {output[0]} ] && [ -s {output[1]} ]", "true")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must fail closed when either MAF is empty" in e
+            for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["shell"] = rules[
+            "split_maf_snp_indel"]["shell"].replace("; exit 1; }", "; }")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must exit nonzero on validation failure" in e
+            for e in errs), errs)
+
 if __name__ == "__main__":
     unittest.main()

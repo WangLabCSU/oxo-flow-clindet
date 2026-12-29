@@ -9,6 +9,29 @@
 [workflow]
 name = "report"
 
+# ------------------------------------------------- split_maf_snp_indel ----
+# Ported from upstream workflow/common/rules/case_report.smk +
+# workflow/common/scripts/split_maf.R: split the merged paired MAF into SNP
+# and indel MAFs (verbatim upstream R script via scripts/smk.R). This is the
+# conda-portable half of the upstream case_report.smk pair; moalmanac_annotation
+# remains excluded (hardcoded /moalmanac container path + excluded FACETS/ASCAT
+# CNV purity inputs).
+[[rules]]
+name = "split_maf_snp_indel"
+input = { maf = "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/merge/{pair_id}.maf" }
+output = [
+    "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/split/{pair_id}.snp.maf",
+    "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/split/{pair_id}.indel.maf"
+]
+description = "split merged paired MAF into SNP and indel MAFs (upstream common case_report.smk split_maf_snp_indel + split_maf.R)"
+when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)"
+shell = """set -euo pipefail
+rm -f {output[0]} {output[1]}
+Rscript scripts/smk.R --script scripts/split_maf.R --input maf {input.maf} --output snp {output[0]} --output indel {output[1]}
+[ -s {output[0]} ] && [ -s {output[1]} ] || { echo "ERROR: split_maf_snp_indel produced no SNP/indel MAF: {output[0]} {output[1]}" >&2; rm -f {output[0]} {output[1]}; exit 1; }"""
+[rules.environment]
+conda = "envs/clindet.yaml"
+
 # ------------------------------------------------------- cancer report ----
 [[rules]]
 name = "run_cancer_report"

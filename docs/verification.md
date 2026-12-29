@@ -44,6 +44,15 @@ and a real temporary ngs-bits 2025_12 conda environment probe confirming both
 CLIs run and emit the expected formats. Full end-to-end paired WES/WGS runs
 with the real tools are not part of the offline CI gate.
 
+## split_maf_snp_indel branch
+
+The conda-portable `split_maf_snp_indel` rule and verbatim upstream
+`scripts/split_maf.R` were exercised with real local Rscript tests (numeric
+SNP/indel filtering, comment preservation, DNP exclusion, header-only
+zero-category success, rerun/stale cleanup and missing-column/missing-input
+failure injection). `moalmanac_annotation` remains excluded (container path +
+excluded CNV purity inputs).
+
 ## Earlier branch notes
 
 The opt-in BQSR/CNV, WGS and RNA trees were exercised on earlier

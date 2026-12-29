@@ -42,6 +42,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/test_optional_shells.py
 "$PY" test/test_pon_contract.py
 "$PY" test/test_ngs_bit.py
+"$PY" test/test_split_maf.py
 "$PY" test/test_audit_g1.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
