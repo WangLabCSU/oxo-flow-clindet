@@ -1649,7 +1649,7 @@
       "bioconda::bioconductor-sparsearray=1.12.3=r45h262fe30_0",
       "bioconda::bioconductor-summarizedexperiment=1.42.0=r45hdfd78af_0",
       "bioconda::bioconductor-xvector=0.52.0=r45h262fe30_0",
-      "bioconda::control-freec=11.6=hdbdd923_3",
+      "bioconda::control-freec=11.6b=hde5307d_3",
       "bioconda::htslib=1.25=ha79157c_0",
       "bioconda::r-restfulr=0.0.17=r45hcdf289b_1",
       "bioconda::sambamba=1.0.1=he614052_4",

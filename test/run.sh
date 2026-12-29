@@ -48,6 +48,7 @@ export CLINDET_EXEC_LOG="$TMP_ROOT/exec-trace.log"
 "$PY" test/test_pon_contract.py
 "$PY" test/test_ngs_bit.py
 "$PY" test/test_split_maf.py
+"$PY" test/test_merge_maf.py
 "$PY" test/test_audit_g1.py
 "$PY" test/test_plan_static_rules.py
 "$PY" test/test_historical_wes_rules.py

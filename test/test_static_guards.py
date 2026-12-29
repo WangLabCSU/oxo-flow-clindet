@@ -901,6 +901,38 @@ class StaticGuardMutationTests(unittest.TestCase):
                                    src.replace("remove_section('control')", "pass")})
             self.assertTrue(any("config_freec.py must remove [control]" in e
                                 for e in errs), errs)
+        for name in ("freec_call_paired", "freec_call_unpaired"):
+            with self.subTest(rule=name, mutation="reject-empty-cnvs"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace(
+                    "{ [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }",
+                    "grep -qim1 'chromosome' {output[2]}")
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must accept legitimate zero-byte CNVs" % name) in e
+                    for e in errs), errs)
+        with self.subTest(mutation="freec-env-pin"):
+            src = check_static.ROOT.joinpath("envs/freec.yaml").read_text()
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"envs/freec.yaml":
+                                   src.replace("11.6b=hde5307d_3",
+                                               "11.6=hdbdd923_3")})
+            self.assertTrue(any(
+                "envs/freec.yaml must pin Control-FREEC 11.6b" in e
+                for e in errs), errs)
+        with self.subTest(mutation="ascat-live-signature"):
+            src = check_static.ROOT.joinpath("scripts/ascat.R").read_text()
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/ascat.R":
+                                   src.replace('"all\\\\.equal\\\\(allele_data",',
+                                               '"dropped-pattern",')})
+            self.assertTrue(any(
+                "scripts/ascat.R must recognize the live ASCAT allele/tumour position consistency fixture signature" in e
+                for e in errs), errs)
+
     def test_lumpy_port_guards_are_caught(self):
         lumpy_rules = ("extract_lumpy_evidence_tumor",
                        "extract_lumpy_evidence_normal",
@@ -1190,6 +1222,27 @@ class StaticGuardMutationTests(unittest.TestCase):
         errs = check_static.audit_guard_errors(rules)
         self.assertTrue(any(
             "split_maf_snp_indel must exit nonzero on validation failure" in e
+            for e in errs), errs)
+
+    def test_merge_maf_zero_row_guard_is_caught(self):
+        src = check_static.ROOT.joinpath("scripts/merge_maf.R").read_text()
+        needle = ("scripts/merge_maf.R must publish a validated header-only "
+                  "MAF for zero-row inputs")
+        for old, new in (
+                ("is.null(final.tmp) || nrow(final.tmp) == 0L", "TRUE"),
+                ("required_columns <- c(", "unused_columns <- c("),
+                ("missing_columns", "unused_missing")):
+            mutated = src.replace(old, new)
+            self.assertNotEqual(mutated, src, old)
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/merge_maf.R": mutated})
+            self.assertTrue(any(needle in e for e in errs), errs)
+        errs = check_static.audit_guard_errors(
+            self.rules, files={"scripts/merge_maf.R":
+                               src.replace("library(stringr)",
+                                           "library(tidyverse)\nlibrary(stringr)")})
+        self.assertTrue(any(
+            "scripts/merge_maf.R must not load unused tidyverse" in e
             for e in errs), errs)
 
     def test_gated_branch_audit_contract_is_caught(self):

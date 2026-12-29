@@ -70,6 +70,9 @@ ascat.aspcf <- function(x, ...) {
   if (mode == "fail_fixture") {
     stop("aspcf did not converge on degenerate mini fixture")
   }
+  if (mode == "fail_fixture_allele_positions") {
+    stop("not all isTRUE(all.equal(allele_data[, 2], tumour_input_data[, 2])) && isTRUE(...) are TRUE")
+  }
   if (mode %in% c("fail_unknown", "fail_prepare")) {
     stop("Segmentation fault (core dumped) in ASCAT")
   }

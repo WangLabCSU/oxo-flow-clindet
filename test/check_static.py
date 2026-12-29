@@ -746,6 +746,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s lacks explicit fixture-fallback gating" % tool_script)
         need("atomic_save" in text or "atomic_write" in text,
              "%s lacks atomic output publication" % tool_script)
+    need("all\\\\.equal\\\\(allele_data" in text_of("scripts/ascat.R"),
+         "scripts/ascat.R must recognize the live ASCAT allele/tumour position consistency fixture signature")
 
     # ---- issue #17: Mutect2 PoN consumption contract ----------------------
     for key in ("wes_pon", "wgs_pon", "pon"):
@@ -823,6 +825,16 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "config_freec.py must remove [control] for tumor-only input")
     need("forceGCcontentNormalization" in freec_py,
          "config_freec.py must support forceGCcontentNormalization")
+    for name in ("freec_call_paired", "freec_call_unpaired"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("[ -f {output[2]} ]" in sh and
+             "{ [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }" in sh,
+             "%s must accept legitimate zero-byte CNVs while requiring a header for non-empty CNVs" % name)
+        need("[ -s {output[2]} ] && grep -qim1 'chromosome' {output[2]}" not in sh,
+             "%s must not reject legitimate zero-byte CNVs" % name)
+    freec_env = text_of("envs/freec.yaml")
+    need("bioconda::control-freec=11.6b=hde5307d_3" in freec_env,
+         "envs/freec.yaml must pin Control-FREEC 11.6b (ships makeGraph2.0.R used by plot_freec)")
     # ---- issue #16: WGS paired LUMPY + SVTyper port ------------------------
     lumpy_rules = ("extract_lumpy_evidence_tumor",
                    "extract_lumpy_evidence_normal",
@@ -1018,6 +1030,13 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "split_maf_snp_indel must exit nonzero on validation failure")
         need("singularity" not in b.lower() and "docker" not in b.lower(),
              "split_maf_snp_indel must not use container directives")
+    merge_maf = text_of("scripts/merge_maf.R")
+    need("is.null(final.tmp) || nrow(final.tmp) == 0L" in merge_maf and
+         "required_columns <- c(" in merge_maf and
+         "missing_columns" in merge_maf,
+         "scripts/merge_maf.R must publish a validated header-only MAF for zero-row inputs")
+    need("library(tidyverse)" not in merge_maf,
+         "scripts/merge_maf.R must not load unused tidyverse")
     # ---- WGS SV gated chain + site-config annotations --------------------
     # The CNV/SV gated branch audit (issue #9) requires every ported gated
     # SV rule to be rerun-safe and fail-closed, not just gate-checked.

@@ -82,7 +82,10 @@ rm -f {output[0]} {output[1]} {output[2]} "$NOTE"
 rc=0
 freec -conf {input[0]} >"$SCRATCH/freec.log" 2>&1 || rc=$?
 valid=0
-if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && grep -qim1 'chromosome' {output[0]} && grep -qim1 'chromosome' {output[2]}; then
+# Control-FREEC legitimately writes a 0-byte CNVs file when it calls no CNVs;
+# accept that zero-call output (exit 0, non-empty ratio/info headers), while
+# still requiring a chromosome header whenever the CNVs file is non-empty.
+if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -f {output[2]} ] && grep -qim1 'chromosome' {output[0]} && { [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }; then
     valid=1
 fi
 if [ "$valid" -eq 1 ]; then
@@ -189,7 +192,10 @@ rm -f {output[0]} {output[1]} {output[2]} "$NOTE"
 rc=0
 freec -conf {input[0]} >"$SCRATCH/freec.log" 2>&1 || rc=$?
 valid=0
-if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && grep -qim1 'chromosome' {output[0]} && grep -qim1 'chromosome' {output[2]}; then
+# Control-FREEC legitimately writes a 0-byte CNVs file when it calls no CNVs;
+# accept that zero-call output (exit 0, non-empty ratio/info headers), while
+# still requiring a chromosome header whenever the CNVs file is non-empty.
+if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -f {output[2]} ] && grep -qim1 'chromosome' {output[0]} && { [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }; then
     valid=1
 fi
 if [ "$valid" -eq 1 ]; then

@@ -39,6 +39,16 @@ if mode == "success_zero":
     open(info, "w").write("min_depth_per_bin=100\n")
     open(cnvs, "w").write(CNV_H)
     sys.exit(0)
+if mode == "success_empty_cnvs":
+    open(ratio, "w").write(RATIO_H)
+    open(info, "w").write("min_depth_per_bin=100\n")
+    open(cnvs, "w").write("")
+    sys.exit(0)
+if mode == "fail_bad_cnvs":
+    open(ratio, "w").write(RATIO_H)
+    open(info, "w").write("min_depth_per_bin=100\n")
+    open(cnvs, "w").write("not-a-header\nchr21\t1\t100\t2\n")
+    sys.exit(0)
 open(ratio, "w").write(RATIO_H + "chr21\t1\t100\t1.0\t1.0\t2\t0.5\tAA\t0.01\t0.5\t0.5\n")
 open(info, "w").write("min_depth_per_bin=100\n")
 open(cnvs, "w").write(CNV_H + "chr21\t1\t100\t2\tneutral\tAA\t0.01\t0.5\t0.5\n")
@@ -112,12 +122,26 @@ class FreecRuleTests(unittest.TestCase):
         self.assertEqual(proc_zero.returncode, 0, proc_zero.stderr)
         self.assertEqual(len(self.outputs[2].read_text().splitlines()), 1)
         self.assertFalse(self.note.exists())
+        # Real Control-FREEC writes a 0-byte CNVs file when no CNVs are called;
+        # that is a legitimate zero-call success, not a failure.
+        proc_empty = self._run_freec("success_empty_cnvs")
+        self.assertEqual(proc_empty.returncode, 0, proc_empty.stderr)
+        self.assertTrue(all(p.exists() for p in self.outputs))
+        self.assertEqual(self.outputs[2].stat().st_size, 0)
+        self.assertEqual(self.outputs[2].read_bytes(), b"")
+        self.assertFalse(self.note.exists())
+        # A subsequent non-empty call replaces the empty CNVs file normally.
+        proc_after = self._run_freec("success_data")
+        self.assertEqual(proc_after.returncode, 0, proc_after.stderr)
+        self.assertIn("chr21\t1\t100\t2", self.outputs[2].read_text())
+        self.assertFalse(self.note.exists())
 
     def test_real_failures_fail_closed_and_clear_stale_outputs(self):
         for p in self.outputs:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("stale\n")
-        for mode in ("fail_segv", "fail_partial", "fail_missing"):
+        for mode in ("fail_segv", "fail_partial", "fail_missing",
+                     "fail_bad_cnvs"):
             with self.subTest(mode=mode):
                 for p in self.outputs:
                     p.write_text("stale\n")
