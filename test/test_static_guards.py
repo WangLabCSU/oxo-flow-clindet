@@ -1220,14 +1220,14 @@ class StaticGuardMutationTests(unittest.TestCase):
                 "missing section: ## Dry-run gate matrix")
         # Documentation counts must agree with the manifest.
         with self.subTest(mutation="manifest-count-drift"):
-            bad = docs.replace("**153 executed rules**",
-                               "**152 executed rules**", 1)
+            bad = docs.replace("**200 executed rules**",
+                               "**199 executed rules**", 1)
             expect(check_static.gated_audit_contract_errors(
                 self.rules, meta, bad, not_ported, fidelity),
                 "counts must match manifest")
         with self.subTest(mutation="manifest-heading-count-drift"):
-            bad = docs.replace("## Executed offline gated branches (151)",
-                               "## Executed offline gated branches (150)", 1)
+            bad = docs.replace("## Executed offline gated branches (198)",
+                               "## Executed offline gated branches (197)", 1)
             expect(check_static.gated_audit_contract_errors(
                 self.rules, meta, bad, not_ported, fidelity),
                 "missing manifest-consistent heading")
@@ -1320,7 +1320,7 @@ class ManifestTraceContractTests(unittest.TestCase):
         m = copy.deepcopy(self.manifest)
         m["counts"]["executed"] = 1
         self.manifest = m
-        self.assert_manifest_error("manifest executed count 1 != actual 153")
+        self.assert_manifest_error("manifest executed count 1 != actual 200")
         self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
 
         # Executed rule without tests; non-executed rule with tests; malformed
@@ -1331,10 +1331,10 @@ class ManifestTraceContractTests(unittest.TestCase):
         self.assert_manifest_error("executed rule SV_delly has no test refs")
         self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
         m = copy.deepcopy(self.manifest)
-        m["rules"]["M2_SNC"]["tests"] = [
+        m["rules"]["all"]["tests"] = [
             "test/test_plan_static_rules.py::test_M2_contam_wgs_arguments_scratch_rerun_and_failure"]
         self.manifest = m
-        self.assert_manifest_error("non-executed rule M2_SNC must not list test refs")
+        self.assert_manifest_error("non-executed rule all must not list test refs")
         self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
         for bad_ref, needle in (
                 ("test/test_plan_static_rules.py::test_does_not_exist",
@@ -1404,14 +1404,14 @@ class ManifestTraceContractTests(unittest.TestCase):
         self.assertTrue(any("exec trace log missing" in e for e in errs), errs)
         log.write_text(self._trace_text(self.manifest) +
                        "NOT_A_RULE\ttest_foo.py\ttest_bar\n"
-                       "M2_SNC\ttest_plan_static_rules.py\ttest_x\n"
+                       "all\ttest_plan_static_rules.py\ttest_x\n"
                        "SV_delly\ttest_lumpy.py\ttest_unlisted\n"
                        "bad line\n")
         errs = check_exec_trace.trace_errors(
             self.rules, self.manifest, str(log))
         joined = "\n".join(errs)
         self.assertIn("exec trace contains unknown rule: NOT_A_RULE", joined)
-        self.assertIn("manifest stale: rule M2_SNC is recorded as executed",
+        self.assertIn("manifest stale: rule all is recorded as executed",
                       joined)
         self.assertIn("trace records unlisted test(s) for SV_delly", joined)
         self.assertIn("exec trace line", joined)

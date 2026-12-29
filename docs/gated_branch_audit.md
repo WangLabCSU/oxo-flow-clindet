@@ -37,11 +37,12 @@ with a fresh `CLINDET_EXEC_LOG`, fails if any manifest-executed rule lacks an
 actual rule-shell execution record. Rendering a rule without executing it is
 not recorded.
 
-Counts: **153 executed rules** (151 gated + 2 ungated), **47** historical end-to-end + plan, **0** plan + static, **7** aggregator sentinels.
+Counts: **200 executed rules** (198 gated + 2 ungated), **0** historical end-to-end + plan, **0** plan + static, **7** aggregator sentinels.
 The 21 rules previously plan+static are now executed offline in
-`test/test_plan_static_rules.py` (run through the rule harness and traced);
-the excluded #9 families have no ported rule at all (and no container
-directive in the tree).
+`test/test_plan_static_rules.py`, and the 47 rules previously listed as
+historical are now executed offline in `test/test_historical_wes_rules.py`
+(both suites run through the rule harness and traced); the excluded #9
+families have no ported rule at all (and no container directive in the tree).
 
 ## Excluded CNV/SV/resource families (issue #9 exclusion list)
 
@@ -88,7 +89,7 @@ The plan rows are evidence of gate wiring only; they are not a claim of
 tool execution. Offline executed tests and explicit static-only lists
 follow.
 
-## Executed offline gated branches (151)
+## Executed offline gated branches (198)
 
 These are the executed rules that also carry a `when` gate (the two
 ungated executed scaffolding rules are `reference_index` and
@@ -105,6 +106,8 @@ header/output validation and exact tool arguments.
 `varscan2_filter_snp`, `varscan2_merge_somatic_wgs`,
 `varscan2_merge_unpaired_rna`, `varscan2_processSomatic_wgs`,
 `varscan2_som_filter_wgs`, `vcf_norm_germline_caveman`
+
+**test_historical_wes_rules** (47): `M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `M2_filter_unpaired`, `bam_flagstat_normal`, `bam_flagstat_tumor`, `bed_to_interval_list`, `call_variants_HaplotypeCaller`, `fastp_normal_sample`, `fastp_tumor_sample_unpaired`, `lofreq_somatic_unpaired`, `make_region_bed_list`, `mark_duplicates_normal`, `mark_duplicates_tumor`, `mark_duplicates_tumor_unpaired`, `merge_paired_vcf`, `merge_unpaired_vcf`, `muse_sump`, `picard_collect_wes_normal`, `picard_collect_wes_tumor`, `prep_multiqc_data`, `prep_multiqc_data_tumor_only`, `recal_link_normal`, `recal_link_tumor`, `recal_link_tumor_unpaired`, `unpair_lofreq_filter`, `unpaired_call_variants_HaplotypeCaller`, `unpaired_filter_vardict`, `unpaired_freebayes`, `unpaired_strelka_filter`, `unpaired_vardict_single_mode`, `vardict_filter_somatic`, `vardict_paired_mode`, `varscan2_call`, `varscan2_call_unpaired_indel`, `varscan2_call_unpaired_snp`, `varscan2_merge_somatic`, `varscan2_merge_unpaired`, `varscan2_mpileup`, `varscan2_mpileup_unpaired`, `varscan2_processSomatic`, `varscan2_som_filter`, `vcf_norm_HaplotypeCaller`, `vcf_norm_Mutect2`, `vcf_norm_germline_strelkamanta`, `vcf_norm_varscan2`
 
 **test_optional_rna** (35): `M2_filter_unpaired_rna`, `SplitNCigarReads`, `arriba_fusion`, `call_variants_HaplotypeCaller_rna`, `isofox_call`, `lofreq_call_up`, `lofreq_norm_filter`, `mutect2_call`, `norm_filter_HaplotypeCaller`, `norm_filter_freebayes`, `unpaired_freebayes_rna`, `unpaired_vardict_single_mode_rna`, `varscan2_call_unpaired_indel_rna`, `varscan2_call_unpaired_snp_rna`, `varscan2_mpileup_unpaired_rna`, `vcf2maf_HaplotypeCaller`, `vcf2maf_Mutect2`, `vcf2maf_germ_caveman`, `vcf2maf_germ_strelkamanta`, `vcf2maf_muse`, `vcf2maf_rna_HaplotypeCaller`, `vcf2maf_rna_Mutect2`, `vcf2maf_rna_freebayes`, `vcf2maf_rna_lofreq`, `vcf2maf_rna_vardict`, `vcf2maf_rna_varscan2`, `vcf2maf_unpaired_HaplotypeCaller`, `vcf2maf_unpaired_Mutect2`, `vcf2maf_unpaired_freebayes`, `vcf2maf_unpaired_lofreq`, `vcf2maf_unpaired_strelka`, `vcf2maf_unpaired_vardict`, `vcf2maf_unpaired_varscan2`, `vcf2maf_vardict`, `vcf2maf_varscan2`
 
@@ -158,15 +161,14 @@ Key executed evidence for the #9 SV/CNV area:
   missing-input failures; `test/test_split_maf.py` (3 real-Rscript tests)
   executes the split-MAF branches with numeric/comment/rerun/failure checks.
 
-## Historical end-to-end + current dry-run plan (47)
+## Historical end-to-end + current dry-run plan (0)
 
-These rules were part of the earlier default-WES mini-fixture run
-recorded in `docs/verification.md` (67 rules, engine 0.35.1) and/or
-appear in the dry-run plans above, but this tree has no dedicated
-offline shell test for them. They remain a disclosed verification gap
-rather than being counted as executed here.
-
-`M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `M2_filter_unpaired`, `bam_flagstat_normal`, `bam_flagstat_tumor`, `bed_to_interval_list`, `call_variants_HaplotypeCaller`, `fastp_normal_sample`, `fastp_tumor_sample_unpaired`, `lofreq_somatic_unpaired`, `make_region_bed_list`, `mark_duplicates_normal`, `mark_duplicates_tumor`, `mark_duplicates_tumor_unpaired`, `merge_paired_vcf`, `merge_unpaired_vcf`, `muse_sump`, `picard_collect_wes_normal`, `picard_collect_wes_tumor`, `prep_multiqc_data`, `prep_multiqc_data_tumor_only`, `recal_link_normal`, `recal_link_tumor`, `recal_link_tumor_unpaired`, `unpair_lofreq_filter`, `unpaired_call_variants_HaplotypeCaller`, `unpaired_filter_vardict`, `unpaired_freebayes`, `unpaired_strelka_filter`, `unpaired_vardict_single_mode`, `vardict_filter_somatic`, `vardict_paired_mode`, `varscan2_call`, `varscan2_call_unpaired_indel`, `varscan2_call_unpaired_snp`, `varscan2_merge_somatic`, `varscan2_merge_unpaired`, `varscan2_mpileup`, `varscan2_mpileup_unpaired`, `varscan2_processSomatic`, `varscan2_som_filter`, `vcf_norm_HaplotypeCaller`, `vcf_norm_Mutect2`, `vcf_norm_germline_strelkamanta`, `vcf_norm_varscan2`
+None remain as historical-only. All 47 rules that were listed here in the
+previous audit are now executed offline by `test/test_historical_wes_rules.py`
+(rendered real rule shells with deterministic stubs/fixtures, content and
+numeric assertions, rerun/stale and failure checks) and are recorded in the
+manifest as `executed`; see the `test_historical_wes_rules` group under
+Executed offline gated branches above.
 
 ## Plan + static only (0)
 
@@ -195,9 +197,10 @@ branches.
   previously untested default-off SV branches were hardened and now
   execute under success, rerun/stale, failure and malformed-output
   tests.
-- Remaining gaps are explicit: 47 historical/plan WES rules are listed
-  above, 0 rules remain plan+static only (the previous 21 are now executed
-  and traced in `test/test_plan_static_rules.py`), and the 7 aggregator
+- Remaining gaps are explicit: the 47 previously historical WES rules and
+  the previous 21 plan+static rules are now executed offline and traced
+  (`test/test_historical_wes_rules.py`, `test/test_plan_static_rules.py`);
+  0 rules remain historical-only or plan+static-only, and the 7 aggregator
   sentinels are plan-only. No live container/sif branch is claimed as
   verified. The combined stack also executes the #8 unpaired
   Control-FREEC branch, #16 LUMPY/SVTyper, ngs-bits QC and split-MAF

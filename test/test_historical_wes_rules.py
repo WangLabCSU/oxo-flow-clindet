@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Executed offline coverage for the 47 historical/plan WES rule shells.
 
-These are the rules listed under "Historical end-to-end + current dry-run
-plan (47)" in docs/gated_branch_audit.md. Every shell is rendered from the
+These are the 47 previously historical WES rules, now listed under
+"Executed offline gated branches" in docs/gated_branch_audit.md. Every shell is rendered from the
 real workflow rule text (check_static.parse_rules / rule_harness.render_rule)
 and executed through rule_harness.run_shell in an isolated temporary
 directory with minimal deterministic stubs for external tools (gatk,
@@ -2563,8 +2563,8 @@ class HistoricalAuditContractTests(HistoricalBase):
     def test_historical_list_matches_audit_doc_and_workflow_rules(self):
         audit = (ROOT / "docs/gated_branch_audit.md").read_text()
         section = audit.split(
-            "## Historical end-to-end + current dry-run plan (47)", 1)[1]
-        section = section.split("## Plan + static only", 1)[0]
+            "**test_historical_wes_rules** (47):", 1)[1]
+        section = section.split("\n\n", 1)[0]
         doc_names = re.findall(r"`([A-Za-z0-9_]+)`", section)
         self.assertEqual(len(doc_names), 47)
         self.assertEqual(set(doc_names), set(HISTORICAL_47))

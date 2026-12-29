@@ -4,8 +4,8 @@
   "source": "test/check_static.py:parse_rules()",
   "counts": {
     "total": 207,
-    "executed": 153,
-    "historical": 47,
+    "executed": 200,
+    "historical": 0,
     "plan_static": 0,
     "aggregator": 7
   },
@@ -185,8 +185,10 @@
     },
     "M2_SNC": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_snc_and_m2_st_get_pileup_summaries"
+      ]
     },
     "M2_SNC_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -197,8 +199,10 @@
     },
     "M2_ST": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_snc_and_m2_st_get_pileup_summaries"
+      ]
     },
     "M2_ST_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -210,8 +214,11 @@
     },
     "M2_contam": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_contam_matched_normal_and_outputs",
+        "test/test_historical_wes_rules.py::test_mutating_fastp_flag_and_m2_contam_matched_detected"
+      ]
     },
     "M2_contam_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -222,13 +229,17 @@
     },
     "M2_filter": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_filter_paired_stage_flags_and_missing_stats"
+      ]
     },
     "M2_filter_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_filter_unpaired_has_no_contamination_flags"
+      ]
     },
     "M2_filter_unpaired_rna": {
       "gate": "config.run_type == 'rna'",
@@ -446,18 +457,24 @@
     },
     "bam_flagstat_normal": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bam_flagstat_normal_and_tumor"
+      ]
     },
     "bam_flagstat_tumor": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bam_flagstat_normal_and_tumor"
+      ]
     },
     "bed_to_interval_list": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bed_to_interval_list_arguments_and_cleanup"
+      ]
     },
     "cal_exp_RSEM": {
       "gate": "config.run_type == 'rna' && config.rsem_index != ''",
@@ -546,8 +563,10 @@
     },
     "call_variants_HaplotypeCaller": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_haplotype_caller_paired_and_unpaired_arguments"
+      ]
     },
     "call_variants_HaplotypeCaller_rna": {
       "gate": "config.run_type == 'rna'",
@@ -610,8 +629,11 @@
     },
     "fastp_normal_sample": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_fastp_normal_and_unpaired_tumor",
+        "test/test_historical_wes_rules.py::test_mutating_fastp_flag_and_m2_contam_matched_detected"
+      ]
     },
     "fastp_trim": {
       "gate": "config.run_type == 'rna'",
@@ -629,8 +651,10 @@
     },
     "fastp_tumor_sample_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_fastp_normal_and_unpaired_tumor"
+      ]
     },
     "flag_mutation_pairead_maf": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
@@ -710,8 +734,11 @@
     },
     "lofreq_somatic_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_lofreq_somatic_unpaired_clears_stale_and_arguments",
+        "test/test_historical_wes_rules.py::test_mutating_lofreq_rm_f_guard_leaves_stale_output"
+      ]
     },
     "lumpy_call_paired": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -732,8 +759,10 @@
     },
     "make_region_bed_list": {
       "gate": "(config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != []",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_make_region_bed_list_nonempty_and_empty_fallback"
+      ]
     },
     "map_reads_normal": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
@@ -758,18 +787,24 @@
     },
     "mark_duplicates_normal": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
     },
     "mark_duplicates_tumor": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
     },
     "mark_duplicates_tumor_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
     },
     "merge_paired_germ_maf": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && !config.skip_caveman",
@@ -794,8 +829,10 @@
     },
     "merge_paired_vcf": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_merge_paired_vcf_uses_explicit_samples_and_merges_counts"
+      ]
     },
     "merge_rna_maf": {
       "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
@@ -843,8 +880,10 @@
     },
     "merge_unpaired_vcf": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_merge_unpaired_vcf_single_sample_and_rejects_paired"
+      ]
     },
     "muse_call": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
@@ -862,8 +901,10 @@
     },
     "muse_sump": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_muse_sump_missing_guard_success_and_failure"
+      ]
     },
     "muse_sump_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -950,13 +991,17 @@
     },
     "picard_collect_wes_normal": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_picard_collect_wes_normal_and_tumor"
+      ]
     },
     "picard_collect_wes_tumor": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_picard_collect_wes_normal_and_tumor"
+      ]
     },
     "picard_collect_wgs_normal": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1002,13 +1047,17 @@
     },
     "prep_multiqc_data": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') && (config.run_report)",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_prep_multiqc_data_paired_and_tumor_only"
+      ]
     },
     "prep_multiqc_data_tumor_only": {
       "gate": "(config.run_type == 'wes' && wildcard.control == '') && (config.run_report)",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_prep_multiqc_data_paired_and_tumor_only"
+      ]
     },
     "prep_multiqc_data_wgs": {
       "gate": "(config.run_type == 'wgs' && wildcard.control != '') && (config.run_report)",
@@ -1019,18 +1068,24 @@
     },
     "recal_link_normal": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
     },
     "recal_link_tumor": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
     },
     "recal_link_tumor_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == '' && (!config.recal_bqsr)",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
     },
     "recalibrate_base_qualities_normal": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)",
@@ -1133,8 +1188,10 @@
     },
     "unpair_lofreq_filter": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpair_lofreq_filter_copies_verbatim"
+      ]
     },
     "unpaired_call_config_strelka": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
@@ -1190,13 +1247,17 @@
     },
     "unpaired_call_variants_HaplotypeCaller": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_haplotype_caller_paired_and_unpaired_arguments"
+      ]
     },
     "unpaired_filter_vardict": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_filter_vardict_and_strelka_filter_pass_only"
+      ]
     },
     "unpaired_filter_vardict_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1207,8 +1268,10 @@
     },
     "unpaired_freebayes": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_freebayes_arguments_and_rerun"
+      ]
     },
     "unpaired_freebayes_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1230,8 +1293,10 @@
     },
     "unpaired_strelka_filter": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_filter_vardict_and_strelka_filter_pass_only"
+      ]
     },
     "unpaired_strelka_filter_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1242,8 +1307,10 @@
     },
     "unpaired_vardict_single_mode": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_vardict_single_mode_arguments_and_guard"
+      ]
     },
     "unpaired_vardict_single_mode_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1254,8 +1321,10 @@
     },
     "vardict_filter_somatic": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vardict_filter_somatic_numeric_expression"
+      ]
     },
     "vardict_filter_somatic_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1266,8 +1335,11 @@
     },
     "vardict_paired_mode": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mutating_vardict_paired_sample_order_is_detected",
+        "test/test_historical_wes_rules.py::test_vardict_paired_mode_arguments_tumor_normal_and_guard"
+      ]
     },
     "vardict_paired_mode_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1285,13 +1357,17 @@
     },
     "varscan2_call": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_paired_outputs_and_missing_input"
+      ]
     },
     "varscan2_call_unpaired_indel": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_unpaired_snp_and_indel_stdout"
+      ]
     },
     "varscan2_call_unpaired_indel_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1302,8 +1378,10 @@
     },
     "varscan2_call_unpaired_snp": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_unpaired_snp_and_indel_stdout"
+      ]
     },
     "varscan2_call_unpaired_snp_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1335,8 +1413,10 @@
     },
     "varscan2_merge_somatic": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_merge_somatic_gz_tabix_concat_sort"
+      ]
     },
     "varscan2_merge_somatic_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1347,8 +1427,10 @@
     },
     "varscan2_merge_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_merge_unpaired_concat_reheader_sample_name"
+      ]
     },
     "varscan2_merge_unpaired_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1359,13 +1441,17 @@
     },
     "varscan2_mpileup": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_mpileup_paired_and_unpaired"
+      ]
     },
     "varscan2_mpileup_unpaired": {
       "gate": "config.run_type == 'wes' && wildcard.control == ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_mpileup_paired_and_unpaired"
+      ]
     },
     "varscan2_mpileup_unpaired_rna": {
       "gate": "config.run_type == 'rna'",
@@ -1383,8 +1469,10 @@
     },
     "varscan2_processSomatic": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_processSomatic_classifies_snp_and_indel"
+      ]
     },
     "varscan2_processSomatic_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1395,8 +1483,10 @@
     },
     "varscan2_som_filter": {
       "gate": "config.run_type == 'wes' && wildcard.control != ''",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_som_filter_removes_indel_positions"
+      ]
     },
     "varscan2_som_filter_wgs": {
       "gate": "config.run_type == 'wgs' && wildcard.control != ''",
@@ -1547,13 +1637,18 @@
     },
     "vcf_norm_HaplotypeCaller": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
     },
     "vcf_norm_Mutect2": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mutating_vcf_norm_expression_changes_numeric_result",
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
     },
     "vcf_norm_germline_caveman": {
       "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
@@ -1564,8 +1659,10 @@
     },
     "vcf_norm_germline_strelkamanta": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
     },
     "vcf_norm_muse": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
@@ -1583,8 +1680,10 @@
     },
     "vcf_norm_varscan2": {
       "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
-      "category": "historical",
-      "tests": []
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
     }
   }
 }

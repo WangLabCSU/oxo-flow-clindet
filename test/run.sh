@@ -33,8 +33,8 @@ export CLINDET_EXEC_LOG="$TMP_ROOT/exec-trace.log"
 # merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
 # reference/target-BED staging, RNA STAR/TRUST4, optional WGS/SV/CaVEMan,
 # optional RNA/vcf2maf, opt-in BQSR/Sequenza, ngs-bits QC, Mutect2 PoN
-# contract, static guard mutations, the former plan+static rules, and the
-# manifest/execution-trace contract.
+# contract, static guard mutations, the former plan+static rules, the 47
+# historical WES rules, and the manifest/execution-trace contract.
 "$PY" test/test_merge_and_rename.py
 "$PY" test/test_static_guards.py
 "$PY" test/test_shared_rules.py
@@ -50,6 +50,7 @@ export CLINDET_EXEC_LOG="$TMP_ROOT/exec-trace.log"
 "$PY" test/test_split_maf.py
 "$PY" test/test_audit_g1.py
 "$PY" test/test_plan_static_rules.py
+"$PY" test/test_historical_wes_rules.py
 "$PY" test/check_exec_trace.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
