@@ -866,6 +866,9 @@ def audit_guard_errors(rules, files=None, main_text=None):
              'if (!mr || !cn)' in sh and 'ratio_baseline' in sh and
              'ratio_baseline" -eq 0' in sh and "degenerate=1" in sh,
              "%s must require a plottable ratio baseline and flag degenerate ratio output" % name)
+        need("FB_ERROR=degenerate-mini-fixture" in sh and
+             "FB_ERROR=known-error-signature" in sh and "error=%s" in sh,
+             "%s must record the actual fixture-fallback trigger" % name)
     for name in ("plot_freec", "plot_freec_unpaired"):
         sh = rules.get(name, {}).get("shell", "")
         need(re.search(r'if ! Rscript "\$MAKEGRAPH"[^\n]*then\s+'
