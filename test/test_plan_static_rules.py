@@ -894,6 +894,26 @@ class PlanStaticRuleTests(unittest.TestCase):
         proc = self.run_rule("link_bam", inputs, bad, mkdir_outputs=False)
         self.assertNotEqual(proc.returncode, 0)
 
+        # Missing/empty inputs fail closed and clear stale outputs.
+        Path(out_bam).write_text("stale\n")
+        Path(out_bai).write_text("stale\n")
+        for label, inputs_m in (
+            ("missing", {"bam": str(self.tmp / "missing.bam"),
+                         "bai": str(self.tmp / "missing.bam.bai")}),
+            ("empty", {"bam": str(self.tmp / "empty.bam"),
+                       "bai": str(bai)}),
+        ):
+            with self.subTest(input_case=label):
+                if label == "empty":
+                    (self.tmp / "empty.bam").write_text("")
+                Path(out_bam).write_text("stale\n")
+                Path(out_bai).write_text("stale\n")
+                proc = self.run_rule("link_bam", inputs_m, outputs)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("missing or empty input", proc.stderr)
+                self.assertFalse(os.path.lexists(out_bam))
+                self.assertFalse(os.path.lexists(out_bai))
+
     def test_muse_sump_wgs_args_missing_binary_rerun_and_failure(self):
         inp = self.make_input("in/mini.MuSE.txt", "chr21\t10\tA\tG\n")
         dbsnp = self.make_input("in/dbsnp.vcf.gz", "dbsnp\n")

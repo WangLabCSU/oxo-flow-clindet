@@ -557,6 +557,25 @@ def audit_guard_errors(rules, files=None, main_text=None):
     need("{config.known_sites1}" in known_idx_block and
          "{config.known_sites2}" in known_idx_block,
          "known_sites_index inputs must come from config.known_sites1/2")
+    # Symlink/realpath rules must validate inputs themselves: GNU realpath
+    # resolves a missing final component and ln then succeeds with a dangling
+    # link, so an unguarded shell can exit 0 without publishing a usable file.
+    symlink_inputs = {
+        "reference_index": ("{input.ref}", "{input.dict}"),
+        "known_sites_index": ("{input.known_1}", "{input.known_2}"),
+        "recal_link_normal": ("{input.bam}", "{input.bai}"),
+        "recal_link_tumor": ("{input.bam}", "{input.bai}"),
+        "recal_link_tumor_unpaired": ("{input.bam}", "{input.bai}"),
+        "link_bam": ("{input.bam}", "{input.bai}"),
+    }
+    for name, placeholders in symlink_inputs.items():
+        sh = rules.get(name, {}).get("shell", "")
+        need("missing or empty input" in sh and
+             all(("[ -s %s ]" % p) in sh for p in placeholders),
+             "%s must fail closed on missing/empty inputs before realpath" % name)
+        need(re.search(r'ln -sf?n? "\$\(realpath ', sh) is not None and
+             re.search(r'ln -sf?n? \$\(realpath ', sh) is None,
+             "%s must quote realpath paths when linking" % name)
     for name in ("recalibrate_base_qualities_tumor",
                  "recalibrate_base_qualities_normal",
                  "recalibrate_base_qualities_tumor_unpaired"):

@@ -124,8 +124,10 @@ output = {
 description = "symlink unpaired tumor dedup BAM to recal path when recal_BQSR=False"
 when = "config.run_type == 'wes' && wildcard.control == '' && (!config.recal_bqsr)"
 shell = """set -euo pipefail
-ln -sfn $(realpath {input.bam}) {output.bam}
-ln -sfn $(realpath {input.bai}) {output.bai}"""
+rm -f {output.bam} {output.bai}
+[ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_tumor_unpaired missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
+ln -sfn "$(realpath {input.bam})" {output.bam}
+ln -sfn "$(realpath {input.bai})" {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

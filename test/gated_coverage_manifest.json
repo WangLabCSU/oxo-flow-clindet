@@ -710,6 +710,7 @@
       "category": "executed",
       "tests": [
         "test/test_shared_rules.py::test_bqsr_rules_execute_using_staged_known_sites",
+        "test/test_shared_rules.py::test_known_sites_missing_or_empty_input_fails_closed",
         "test/test_shared_rules.py::test_known_sites_staged_once_and_no_writes_beside_input"
       ]
     },
@@ -1130,6 +1131,7 @@
       "tests": [
         "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index",
         "test/test_shared_rules.py::test_reference_index_failure_clears_stale_outputs",
+        "test/test_shared_rules.py::test_reference_index_missing_or_empty_input_fails_closed",
         "test/test_shared_rules.py::test_reference_index_writes_only_under_output_from_fresh_ref",
         "test/test_shared_rules.py::test_vcf_norm_vardict_uses_staged_fai_and_fails_closed"
       ]

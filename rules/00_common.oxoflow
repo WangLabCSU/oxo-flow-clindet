@@ -34,6 +34,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 REF_DIR={config.output_dir}/{config.genome_version}/results/ref/reference
 mkdir -p "$REF_DIR"
 rm -f {output[0]} {output[1]} {output[2]} {output[0]}.tmp {output[2]}.tmp
+[ -s {input.ref} ] && [ -s {input.dict} ] || { echo "ERROR: reference_index missing or empty input: {input.ref} {input.dict}" >&2; exit 1; }
 ln -s "$(realpath {input.ref})" "$SCRATCH/reference.fa"
 samtools faidx "$SCRATCH/reference.fa"
 [ -s "$SCRATCH/reference.fa.fai" ] || { echo "ERROR: samtools faidx produced no .fai for {input.ref}" >&2; exit 1; }
@@ -110,6 +111,7 @@ shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/known_sites_index.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 rm -f {output[0]} {output[1]} {output[2]} {output[3]} {output[0]}.tmp {output[2]}.tmp
+[ -s {input.known_1} ] && [ -s {input.known_2} ] || { echo "ERROR: known_sites_index missing or empty input: {input.known_1} {input.known_2}" >&2; exit 1; }
 stage_one() {
     src="$1"; gz_out="$2"; tbi_out="$3"
     base="$(basename "$gz_out")"
@@ -303,8 +305,10 @@ output = {
 description = "symlink tumor dedup BAM to recal path when recal_BQSR=False"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)"
 shell = """set -euo pipefail
-ln -sfn $(realpath {input.bam}) {output.bam}
-ln -sfn $(realpath {input.bai}) {output.bai}"""
+rm -f {output.bam} {output.bai}
+[ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_tumor missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
+ln -sfn "$(realpath {input.bam})" {output.bam}
+ln -sfn "$(realpath {input.bai})" {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -321,8 +325,10 @@ output = {
 description = "symlink normal dedup BAM to recal path when recal_BQSR=False"
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)"
 shell = """set -euo pipefail
-ln -sfn $(realpath {input.bam}) {output.bam}
-ln -sfn $(realpath {input.bai}) {output.bai}"""
+rm -f {output.bam} {output.bai}
+[ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_normal missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
+ln -sfn "$(realpath {input.bam})" {output.bam}
+ln -sfn "$(realpath {input.bai})" {output.bai}"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

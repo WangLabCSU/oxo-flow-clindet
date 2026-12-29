@@ -425,6 +425,33 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.rules["CNA_ASCAT"]["shell"] = "Rscript scripts/smk.R --script scripts/ascat.R\n"
         self.assert_caught("CNA_ASCAT must pass explicit fixture_fallback")
 
+    def test_symlink_rules_fail_closed_input_guard_is_caught(self):
+        for name in ("reference_index", "known_sites_index",
+                     "recal_link_normal", "recal_link_tumor",
+                     "recal_link_tumor_unpaired", "link_bam"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = re.sub(
+                    r"^\[ -s \{input\.[^\n]+\n", "", rules[name]["shell"],
+                    count=1, flags=re.M)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must fail closed on missing/empty inputs" % name) in e
+                    for e in errs), errs)
+
+    def test_symlink_rules_quoted_realpath_guard_is_caught(self):
+        for name in ("reference_index", "known_sites_index",
+                     "recal_link_normal", "recal_link_tumor",
+                     "recal_link_tumor_unpaired", "link_bam"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    '"$(realpath', "$(realpath")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must quote realpath paths when linking" % name) in e
+                    for e in errs), errs)
+
 
 
     def test_lazy_samtools_faidx_is_caught(self):
