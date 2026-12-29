@@ -2,15 +2,20 @@
 """Mutation tests proving each audit static guard fails on regression."""
 import copy
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "test"))
 import check_static  # noqa: E402
+import check_exec_trace  # noqa: E402
+import rule_harness  # noqa: E402
 
 
 class StaticGuardMutationTests(unittest.TestCase):
@@ -1213,6 +1218,19 @@ class StaticGuardMutationTests(unittest.TestCase):
             expect(check_static.gated_audit_contract_errors(
                 self.rules, meta, bad, not_ported, fidelity),
                 "missing section: ## Dry-run gate matrix")
+        # Documentation counts must agree with the manifest.
+        with self.subTest(mutation="manifest-count-drift"):
+            bad = docs.replace("**200 executed rules**",
+                               "**199 executed rules**", 1)
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, bad, not_ported, fidelity),
+                "counts must match manifest")
+        with self.subTest(mutation="manifest-heading-count-drift"):
+            bad = docs.replace("## Executed offline gated branches (198)",
+                               "## Executed offline gated branches (197)", 1)
+            expect(check_static.gated_audit_contract_errors(
+                self.rules, meta, bad, not_ported, fidelity),
+                "missing manifest-consistent heading")
         # A family token or upstream blocker removed from any doc is caught.
         with self.subTest(mutation="family-token-metadata"):
             bad_meta = copy.deepcopy(meta)
@@ -1251,5 +1269,185 @@ class StaticGuardMutationTests(unittest.TestCase):
                 "metadata not_applicable must not list ported sansa/SVAnnotate rules")
 
 
+class ManifestTraceContractTests(unittest.TestCase):
+    """Mutation self-tests for the gated-coverage manifest and exec trace."""
+
+    def setUp(self):
+        self.rules = copy.deepcopy(check_static.parse_rules())
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+
+    def assert_manifest_error(self, needle):
+        errs = check_exec_trace.manifest_errors(self.rules, self.manifest)
+        self.assertTrue(any(needle in e for e in errs),
+                        "manifest guard missed %r; errors=%r" % (needle, errs))
+
+    def test_manifest_baseline_and_stale_mutations_are_caught(self):
+        self.assertEqual(check_exec_trace.manifest_errors(
+            self.rules, self.manifest), [])
+
+        # Missing parsed rule.
+        m = copy.deepcopy(self.manifest)
+        del m["rules"]["SV_delly"]
+        m["counts"]["total"] -= 1
+        m["counts"]["executed"] -= 1
+        errs = check_exec_trace.manifest_errors(self.rules, m)
+        self.assertTrue(any("manifest missing parsed rules: SV_delly" in e
+                            for e in errs), errs)
+
+        # Unknown rule.
+        m = copy.deepcopy(self.manifest)
+        m["rules"]["NOT_A_RULE"] = {"gate": "", "category": "historical",
+                                    "tests": []}
+        m["counts"]["total"] += 1
+        m["counts"]["historical"] += 1
+        self.manifest = m
+        self.assert_manifest_error("manifest lists unknown rules: NOT_A_RULE")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+
+        # Gate expression drift.
+        m = copy.deepcopy(self.manifest)
+        m["rules"]["SV_delly"]["gate"] = "true"
+        self.manifest = m
+        self.assert_manifest_error("manifest SV_delly gate mismatch")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+
+        # Invalid category and count drift.
+        m = copy.deepcopy(self.manifest)
+        m["rules"]["SV_delly"]["category"] = "verified"
+        self.manifest = m
+        self.assert_manifest_error("invalid category")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        m = copy.deepcopy(self.manifest)
+        m["counts"]["executed"] = 1
+        self.manifest = m
+        self.assert_manifest_error("manifest executed count 1 != actual 200")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+
+        # Executed rule without tests; non-executed rule with tests; malformed
+        # or absent test function/suite.
+        m = copy.deepcopy(self.manifest)
+        m["rules"]["SV_delly"]["tests"] = []
+        self.manifest = m
+        self.assert_manifest_error("executed rule SV_delly has no test refs")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        m = copy.deepcopy(self.manifest)
+        m["rules"]["all"]["tests"] = [
+            "test/test_plan_static_rules.py::test_M2_contam_wgs_arguments_scratch_rerun_and_failure"]
+        self.manifest = m
+        self.assert_manifest_error("non-executed rule all must not list test refs")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        for bad_ref, needle in (
+                ("test/test_plan_static_rules.py::test_does_not_exist",
+                 "references missing test function test_does_not_exist"),
+                ("test/test_missing_suite.py::test_x",
+                 "references missing suite test/test_missing_suite.py"),
+                ("not_a_ref", "has malformed test ref")):
+            m = copy.deepcopy(self.manifest)
+            m["rules"]["SV_delly"]["tests"] = [bad_ref]
+            self.manifest = m
+            self.assert_manifest_error(needle)
+            self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+
+        # Excluded families: status, ported-rule leak, contract drift, missing.
+        m = copy.deepcopy(self.manifest)
+        m["excluded_families"][0]["status"] = "verified"
+        self.manifest = m
+        self.assert_manifest_error("must have status not_ported")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        m = copy.deepcopy(self.manifest)
+        m["excluded_families"][0]["upstream_rules"].append("SV_delly")
+        self.manifest = m
+        self.assert_manifest_error("excluded upstream rule SV_delly is ported")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        m = copy.deepcopy(self.manifest)
+        m["excluded_families"][0]["upstream_rules"] = ["paired_purple"]
+        self.manifest = m
+        self.assert_manifest_error("manifest excluded upstream rules differ")
+        self.manifest = copy.deepcopy(check_exec_trace.load_manifest())
+        m = copy.deepcopy(self.manifest)
+        del m["excluded_families"]
+        self.manifest = m
+        self.assert_manifest_error("must list excluded_families")
+
+    def _trace_text(self, manifest):
+        lines = []
+        for rule, entry in sorted(manifest["rules"].items()):
+            if entry["category"] != "executed":
+                continue
+            for ref in entry["tests"]:
+                suite, test = ref.split("::", 1)
+                lines.append("%s\t%s\t%s" % (rule, suite[5:], test))
+        return "\n".join(lines) + "\n"
+
+    def test_trace_checker_passes_and_catches_missing_stale_unknown(self):
+        tmp = Path(tempfile.mkdtemp(prefix="clindet-tracecheck-"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        log = tmp / "trace.log"
+        log.write_text(self._trace_text(self.manifest))
+        self.assertEqual(check_exec_trace.trace_errors(
+            self.rules, self.manifest, str(log)), [])
+
+        # Removing a manifest executed rule from the trace is caught.
+        lines = [l for l in log.read_text().splitlines()
+                 if not l.startswith("M2_contam_wgs\t")]
+        log.write_text("\n".join(lines) + "\n")
+        errs = check_exec_trace.trace_errors(
+            self.rules, self.manifest, str(log))
+        self.assertTrue(any(
+            "executed manifest rules with no CLINDET_EXEC_LOG record: "
+            "M2_contam_wgs" in e for e in errs), errs)
+
+        # Missing log file, unknown rule, stale category, unlisted test and
+        # malformed line are all caught.
+        errs = check_exec_trace.trace_errors(
+            self.rules, self.manifest, str(tmp / "missing.log"))
+        self.assertTrue(any("exec trace log missing" in e for e in errs), errs)
+        log.write_text(self._trace_text(self.manifest) +
+                       "NOT_A_RULE\ttest_foo.py\ttest_bar\n"
+                       "all\ttest_plan_static_rules.py\ttest_x\n"
+                       "SV_delly\ttest_lumpy.py\ttest_unlisted\n"
+                       "bad line\n")
+        errs = check_exec_trace.trace_errors(
+            self.rules, self.manifest, str(log))
+        joined = "\n".join(errs)
+        self.assertIn("exec trace contains unknown rule: NOT_A_RULE", joined)
+        self.assertIn("manifest stale: rule all is recorded as executed",
+                      joined)
+        self.assertIn("trace records unlisted test(s) for SV_delly", joined)
+        self.assertIn("exec trace line", joined)
+        self.assertIn("malformed", joined)
+
+    def test_harness_trace_requires_execution_not_render_only(self):
+        tmp = Path(tempfile.mkdtemp(prefix="clindet-rendertrace-"))
+        self.addCleanup(shutil.rmtree, str(tmp), True)
+        out = tmp / "input" / "out" / "hg38_chr21/results/multiqc_data/mini/filelist.txt"
+        out.parent.mkdir(parents=True)
+        log = tmp / "exec.log"
+        inputs = {}
+        for key in ("fastp_tum", "fastp_nc", "dedup_metrics", "picard"):
+            p = tmp / ("%s.txt" % key)
+            p.write_text(key + "\n")
+            inputs[key] = str(p)
+        shell, _ = rule_harness.render_rule(
+            self.rules, "prep_multiqc_data_wgs",
+            config={"output_dir": str(tmp / "input" / "out"),
+                    "genome_version": "hg38_chr21"},
+            inputs=inputs, outputs=[str(out)])
+        # Rendering alone must not record execution, even with a log path set.
+        self.assertFalse(log.exists())
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, extra_env={"CLINDET_EXEC_LOG": str(log)})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(log.exists())
+        records, errs = check_exec_trace.read_trace(log)
+        self.assertEqual(errs, [])
+        self.assertEqual(set(records), {"prep_multiqc_data_wgs"})
+        self.assertEqual(
+            records["prep_multiqc_data_wgs"],
+            {"test/test_static_guards.py::"
+             "test_harness_trace_requires_execution_not_render_only"})
+
+
 if __name__ == "__main__":
     unittest.main()
+

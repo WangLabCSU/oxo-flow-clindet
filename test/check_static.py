@@ -1481,6 +1481,36 @@ def gated_audit_contract_errors(rules, meta=None, docs_text=None,
              name)
     need("sansa-annotation" not in meta_na and "SV_sansa" not in meta_na,
          "metadata not_applicable must not list ported sansa/SVAnnotate rules")
+
+    # Documentation counts must agree with the authoritative manifest.
+    from check_exec_trace import load_manifest
+    manifest = load_manifest()
+    counts = manifest.get("counts", {})
+    gated_executed = 0
+    for name, entry in manifest.get("rules", {}).items():
+        if entry.get("category") != "executed" or name not in rules:
+            continue
+        if re.search(r'(?m)^when\s*=', rules[name].get("block", "")):
+            gated_executed += 1
+    ungated_executed = counts.get("executed", 0) - gated_executed
+    expected_line = (
+        "**%d executed rules** (%d gated + %d ungated), **%d** historical "
+        "end-to-end + plan, **%d** plan + static, **%d** aggregator sentinels" % (
+            counts.get("executed", 0), gated_executed, ungated_executed,
+            counts.get("historical", 0), counts.get("plan_static", 0),
+            counts.get("aggregator", 0)))
+    need(expected_line in docs_text,
+         "docs/gated_branch_audit.md counts must match manifest: expected %r" %
+         expected_line)
+    for heading in (
+            "## Executed offline gated branches (%d)" % gated_executed,
+            "## Historical end-to-end + current dry-run plan (%d)" %
+            counts.get("historical", 0),
+            "## Plan + static only (%d)" % counts.get("plan_static", 0),
+            "## Aggregator sentinels (%d)" % counts.get("aggregator", 0)):
+        need(heading in docs_text,
+             "docs/gated_branch_audit.md missing manifest-consistent heading: %s" %
+             heading)
     return errs
 
 
@@ -1529,6 +1559,9 @@ def main():
     for e in excluded_docs_contract_errors():
         check(False, e)
     for e in gated_audit_contract_errors(rules, meta):
+        check(False, e)
+    from check_exec_trace import manifest_errors
+    for e in manifest_errors(rules):
         check(False, e)
     for e in readme_contract_errors(rules):
         check(False, e)

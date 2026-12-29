@@ -1,0 +1,1689 @@
+{
+  "schema_version": 1,
+  "description": "Authoritative gated-branch coverage manifest for issue #9; every rule parsed from rules/*.oxoflow must appear with its exact when-gate, category, and executed tests. Non-executed categories are not claimed as executed.",
+  "source": "test/check_static.py:parse_rules()",
+  "counts": {
+    "total": 207,
+    "executed": 200,
+    "historical": 0,
+    "plan_static": 0,
+    "aggregator": 7
+  },
+  "excluded_families": [
+    {
+      "family": "purple / amber / cobalt (HMF)",
+      "status": "not_ported",
+      "blockers": [
+        "hmf_pipeline_resources",
+        "hmftools.sif"
+      ],
+      "upstream_rules": [
+        "paired_amber",
+        "paired_cobalt",
+        "paired_purple",
+        "unpaired_amber",
+        "unpaired_cobalt",
+        "unpaired_purple"
+      ]
+    },
+    {
+      "family": "FACETS / facets-suite + snp-pileup PoN",
+      "status": "not_ported",
+      "blockers": [
+        "facets-suite",
+        "snp-pileup"
+      ],
+      "upstream_rules": [
+        "CNA_snp_pileup_nor",
+        "CNA_snp_pileup_tum",
+        "facets_annotate_maf",
+        "facets_calling",
+        "facets_gene_cna",
+        "facets_pileup",
+        "pon_facetsCH"
+      ]
+    },
+    {
+      "family": "gridss / BRASS / linx / igcaller / jasmine",
+      "status": "not_ported",
+      "blockers": [
+        "brass634",
+        "gridss2",
+        "igcaller-1.2.1.simg",
+        "jasminesv"
+      ],
+      "upstream_rules": [
+        "SV_brass",
+        "SV_brass_bamstat",
+        "SV_gridss",
+        "SV_gridss_filter",
+        "SV_igcaller",
+        "SV_sansa_merge",
+        "brass_ascat",
+        "brass_cnv",
+        "brass_pre_merge",
+        "delly_pre_merge",
+        "gridss_pre_merge",
+        "gridss_rename_tumor",
+        "jasmine_merge",
+        "manta_pre_merge",
+        "paired_linx",
+        "report_linx",
+        "svaba_pre_merge"
+      ]
+    },
+    {
+      "family": "sage / deepvariant / pindel / octopus / UnifiedGeniTyper",
+      "status": "not_ported",
+      "blockers": [],
+      "upstream_rules": [
+        "PI_ggz_unpaired",
+        "build_unpaired_fake_bam",
+        "call_variants_UnifiedGenoTyper",
+        "cgppindel_filter_somatic",
+        "cgppindel_filter_somatic_unpaired",
+        "deepvariant_call",
+        "deepvariant_filter_germline",
+        "deepvariant_filter_somatic",
+        "deepvariant_norm",
+        "deepvariant_somatic_call",
+        "octopus_call_paired",
+        "octopus_call_tumor_only",
+        "octopus_paired_germline",
+        "octopus_paired_somatic",
+        "paired_pave_filter_pass",
+        "paired_sage",
+        "paired_sage_germline",
+        "pave_anno_sage",
+        "sage_filter_pass",
+        "sage_germline_filter_pass",
+        "unpaird_deepvariant_call",
+        "unpaired_PI_call",
+        "unpaired_call_variants_UnifiedGenoTyper"
+      ]
+    },
+    {
+      "family": "WGS Battenberg / ecDNA / VirusScan",
+      "status": "not_ported",
+      "blockers": [],
+      "upstream_rules": [
+        "CNA_Battenberg",
+        "CNA_Battenberg_ABSOLUTE_GISTIC",
+        "CNA_Battenberg_combine",
+        "CNA_Battenberg_v2",
+        "ampliconsuite",
+        "battenberg_call",
+        "virusbreakend"
+      ]
+    },
+    {
+      "family": "conpair contamination check",
+      "status": "not_ported",
+      "blockers": [
+        "conpair_latest.sif"
+      ],
+      "upstream_rules": [
+        "conpair",
+        "conpair_concordance",
+        "conpair_contamination",
+        "conpair_pileup"
+      ]
+    }
+  ],
+  "rules": {
+    "ASCAT_EXTRACT_PURITYPLOIDY": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_r.py::test_sequenza_exomedepth_ascat_rule_shells_execute"
+      ]
+    },
+    "CM_call": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_cm_call_fail_closed_when_tool_creates_no_vcfs",
+        "test/test_optional_wgs.py::test_cm_call_fail_closed_when_tool_log_empty",
+        "test/test_optional_wgs.py::test_cm_call_staged_fai_validation_and_stale_cleanup"
+      ]
+    },
+    "CM_cnv": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_cm_cnv_creates_empty_beds_and_clears_stale_content"
+      ]
+    },
+    "CM_flag": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_cm_flag_staged_fai_and_stale_cleanup"
+      ]
+    },
+    "CM_germ_flag": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_cm_germ_flag_filters_snps_with_stale_and_failure_checks",
+        "test/test_optional_wgs.py::test_cm_germ_flag_rejects_nonempty_headerless_vcf"
+      ]
+    },
+    "CNA_ASCAT": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_r.py::test_sequenza_exomedepth_ascat_rule_shells_execute"
+      ]
+    },
+    "CNA_exomedepth": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_r.py::test_sequenza_exomedepth_ascat_rule_shells_execute"
+      ]
+    },
+    "M2_SNC": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_snc_and_m2_st_get_pileup_summaries"
+      ]
+    },
+    "M2_SNC_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_caller_rules_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "M2_ST": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_snc_and_m2_st_get_pileup_summaries"
+      ]
+    },
+    "M2_ST_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_audit_g1.py::test_m2_st_wgs_whole_genome_intervals_and_fail_closed",
+        "test/test_optional_wgs.py::test_wgs_caller_rules_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "M2_contam": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_contam_matched_normal_and_outputs",
+        "test/test_historical_wes_rules.py::test_mutating_fastp_flag_and_m2_contam_matched_detected"
+      ]
+    },
+    "M2_contam_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_M2_contam_wgs_arguments_scratch_rerun_and_failure"
+      ]
+    },
+    "M2_filter": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_filter_paired_stage_flags_and_missing_stats"
+      ]
+    },
+    "M2_filter_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_m2_filter_unpaired_has_no_contamination_flags"
+      ]
+    },
+    "M2_filter_unpaired_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_rna_haplotype_mutect2_and_filter_staged_ref"
+      ]
+    },
+    "M2_filter_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_caller_rules_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "RSEM_sort_genome": {
+      "gate": "config.run_type == 'rna' && config.rsem_index != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_RSEM_sort_genome_sort_index_args_rerun_and_failure"
+      ]
+    },
+    "STAR_1_pass": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_concurrent_pairs_share_star_index_read_only",
+        "test/test_rna_rules.py::test_star_1_pass_keeps_all_contigs_and_never_rebuilds_index"
+      ]
+    },
+    "STAR_arriba_map": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_star_arriba_map_real_log_capture_failure_and_empty_branch",
+        "test/test_rna_rules.py::test_star_mapping_rules_execute_and_fail_closed"
+      ]
+    },
+    "STAR_index": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_star_index_once_rerun_and_fail_closed"
+      ]
+    },
+    "STAR_isofox_map": {
+      "gate": "config.run_type == 'rna' && config.hmftools_ensembl_data_dir != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_star_mapping_rules_execute_and_fail_closed"
+      ]
+    },
+    "STAR_mut_map": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_star_mapping_rules_execute_and_fail_closed"
+      ]
+    },
+    "SV_delly": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_uses_staged_ref_rerun_and_failure_cleanup"
+      ]
+    },
+    "SV_delly_filter_somatic": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_sample_map_filter_and_vcf_chain"
+      ]
+    },
+    "SV_delly_germ": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_germ_uses_staged_ref_and_clears_stale"
+      ]
+    },
+    "SV_delly_sample_tsv": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_sample_map_filter_and_vcf_chain"
+      ]
+    },
+    "SV_delly_to_vcf": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_sample_map_filter_and_vcf_chain"
+      ]
+    },
+    "SV_sansa_anno_svaba": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != '' && config.sansa_db != '' && config.sansa_g != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sansa_annotation_gated_branches"
+      ]
+    },
+    "SV_sansa_annodelly": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != '' && config.sansa_db != '' && config.sansa_g != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sansa_annotation_gated_branches"
+      ]
+    },
+    "SV_svaba": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_svaba_staged_ref_and_failure_cleanup"
+      ]
+    },
+    "SV_svanno_svaba": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != '' && config.svanno_gtf != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_svanno_svaba_gated_branch"
+      ]
+    },
+    "SplitNCigarReads": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_splitn_cigar_reads_staged_ref_and_scratch_cleanup"
+      ]
+    },
+    "TRUST4_TBCR": {
+      "gate": "config.run_type == 'rna' && config.trust4_enabled && config.trust4_f != '' && config.trust4_ref != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_pair_rule_reads_setup_without_network_or_race"
+      ]
+    },
+    "TRUST4_setup": {
+      "gate": "config.run_type == 'rna' && config.trust4_enabled && config.trust4_f != '' && config.trust4_ref != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_rna_rules.py::test_setup_clones_pinned_commit_once_and_fails_offline",
+        "test/test_rna_rules.py::test_setup_existing_nongit_and_wrong_head_fail_closed",
+        "test/test_rna_rules.py::test_setup_prestaged_offline_skips_git"
+      ]
+    },
+    "all": {
+      "gate": "config.vep_cache_ready && ((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != ''))",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_cnv": {
+      "gate": "config.cnv_enabled && ((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != ''))",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_cnv_unpaired": {
+      "gate": "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_sv": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_unpaired_maf": {
+      "gate": "config.vep_cache_ready && (config.run_type == 'wes' && wildcard.control == '')",
+      "category": "aggregator",
+      "tests": []
+    },
+    "all_vcf": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "aggregator",
+      "tests": []
+    },
+    "apply_base_quality_recalibration_normal": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_apply_bqsr_tumor_normal_unpaired_staged_ref_and_cleanup"
+      ]
+    },
+    "apply_base_quality_recalibration_tumor": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_apply_bqsr_tumor_normal_unpaired_staged_ref_and_cleanup"
+      ]
+    },
+    "apply_base_quality_recalibration_tumor_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_apply_bqsr_tumor_normal_unpaired_staged_ref_and_cleanup"
+      ]
+    },
+    "arriba_draw": {
+      "gate": "config.run_type == 'rna' && config.rsem_index != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_arriba_draw_args_output_rerun_and_failure"
+      ]
+    },
+    "arriba_fusion": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_arriba_fusion_staged_ref_rerun_and_failure_cleanup"
+      ]
+    },
+    "bam_flagstat_normal": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bam_flagstat_normal_and_tumor"
+      ]
+    },
+    "bam_flagstat_tumor": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bam_flagstat_normal_and_tumor"
+      ]
+    },
+    "bed_to_interval_list": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_bed_to_interval_list_arguments_and_cleanup"
+      ]
+    },
+    "cal_exp_RSEM": {
+      "gate": "config.run_type == 'rna' && config.rsem_index != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_cal_exp_RSEM_args_outputs_rerun_and_failure"
+      ]
+    },
+    "call_config_strelka": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_config_strelka_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_manta_strelka_rules_use_staged_ref_and_clear_stale",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_strelka_manta_germline": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_strelka_manta_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_manta_strelka_rules_use_staged_ref_and_clear_stale",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_strelka_somatic_manta": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_strelka_somatic_manta_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_manta_strelka_rules_use_staged_ref_and_clear_stale",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "call_variants_HaplotypeCaller": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_haplotype_caller_paired_and_unpaired_arguments"
+      ]
+    },
+    "call_variants_HaplotypeCaller_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_rna_haplotype_mutect2_and_filter_staged_ref"
+      ]
+    },
+    "call_variants_HaplotypeCaller_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_caller_rules_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "combined_multiqc": {
+      "gate": "(config.run_report && (config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != [])",
+      "category": "executed",
+      "tests": [
+        "test/test_audit_g1.py::test_combined_multiqc_prep_and_report_execute_over_both_pairs"
+      ]
+    },
+    "combined_multiqc_prep_multiqc_data": {
+      "gate": "(config.run_report && (config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != [])",
+      "category": "executed",
+      "tests": [
+        "test/test_audit_g1.py::test_combined_multiqc_prep_and_report_execute_over_both_pairs"
+      ]
+    },
+    "delly2bnd": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_delly2bnd_executes_real_script_and_fails_closed"
+      ]
+    },
+    "delly_filter": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_sv_delly_sample_map_filter_and_vcf_chain"
+      ]
+    },
+    "extract_lumpy_evidence_normal": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_lumpy.py::test_extract_rerun_replaces_stale_and_failure_clears_outputs",
+        "test/test_lumpy.py::test_extract_success_args_numeric_content_and_scratch_cleanup"
+      ]
+    },
+    "extract_lumpy_evidence_tumor": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_lumpy.py::test_extract_fails_closed_on_empty_or_missing_index",
+        "test/test_lumpy.py::test_extract_rerun_replaces_stale_and_failure_clears_outputs",
+        "test/test_lumpy.py::test_extract_success_args_numeric_content_and_scratch_cleanup"
+      ]
+    },
+    "fastp_normal_sample": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_fastp_normal_and_unpaired_tumor",
+        "test/test_historical_wes_rules.py::test_mutating_fastp_flag_and_m2_contam_matched_detected"
+      ]
+    },
+    "fastp_trim": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_audit_g1.py::test_fastp_tumor_and_rna_rules_use_distinct_per_pair_reads"
+      ]
+    },
+    "fastp_tumor_sample": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_audit_g1.py::test_fastp_tumor_and_rna_rules_use_distinct_per_pair_reads"
+      ]
+    },
+    "fastp_tumor_sample_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_fastp_normal_and_unpaired_tumor"
+      ]
+    },
+    "flag_mutation_pairead_maf": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_flag_mutation_pairead_maf_real_rscript_overlap_failure_rerun"
+      ]
+    },
+    "freec_call_paired": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_shell.py::test_fixture_fallback_requires_flag_and_known_signature",
+        "test/test_cnv_shell.py::test_real_failures_fail_closed_and_clear_stale_outputs",
+        "test/test_cnv_shell.py::test_success_and_legitimate_zero_calls_are_explicit"
+      ]
+    },
+    "freec_call_unpaired": {
+      "gate": "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_shell.py::test_fixture_fallback_requires_flag_and_known_signature",
+        "test/test_cnv_shell.py::test_real_failures_fail_closed_and_clear_stale_outputs",
+        "test/test_cnv_shell.py::test_success_and_legitimate_zero_calls_are_explicit",
+        "test/test_cnv_shell.py::test_unpaired_outputs_live_under_tumor_only_directory"
+      ]
+    },
+    "freec_config": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_freec_config_executes_with_staged_ref_input"
+      ]
+    },
+    "isofox_call": {
+      "gate": "config.run_type == 'rna' && config.hmftools_ensembl_data_dir != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_isofox_call_staged_ref_and_stale_cleanup"
+      ]
+    },
+    "kallisto": {
+      "gate": "config.run_type == 'rna' && config.kallisto_index != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_kallisto_args_numeric_output_rerun_and_failure"
+      ]
+    },
+    "known_sites_index": {
+      "gate": "config.recal_bqsr",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bqsr_rules_execute_using_staged_known_sites",
+        "test/test_shared_rules.py::test_known_sites_staged_once_and_no_writes_beside_input"
+      ]
+    },
+    "link_bam": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_link_bam_symlinks_idempotent_rerun_and_failure"
+      ]
+    },
+    "lofreq_call_up": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_norm_filters_and_lofreq_rules"
+      ]
+    },
+    "lofreq_norm_filter": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_norm_filters_and_lofreq_rules"
+      ]
+    },
+    "lofreq_somatic_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_lofreq_somatic_unpaired_clears_stale_and_arguments",
+        "test/test_historical_wes_rules.py::test_mutating_lofreq_rm_f_guard_leaves_stale_output"
+      ]
+    },
+    "lumpy_call_paired": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_lumpy.py::test_lumpyexpress_args_vcf_numeric_and_rerun",
+        "test/test_lumpy.py::test_lumpyexpress_failure_empty_or_headerless_fails_closed"
+      ]
+    },
+    "lumpy_svtyper_paired": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_lumpy.py::test_svtyper_args_genotype_assertions_and_scratch_cleanup",
+        "test/test_lumpy.py::test_svtyper_failure_empty_or_headerless_fails_closed",
+        "test/test_lumpy.py::test_svtyper_zero_variant_input_publishes_header_only_vcf"
+      ]
+    },
+    "make_region_bed_list": {
+      "gate": "(config.run_type == 'wes' || config.run_type == 'wgs') && config.pairs_list != []",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_make_region_bed_list_nonempty_and_empty_fallback"
+      ]
+    },
+    "map_reads_normal": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index"
+      ]
+    },
+    "map_reads_tumor": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index"
+      ]
+    },
+    "map_reads_tumor_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index"
+      ]
+    },
+    "mark_duplicates_normal": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
+    },
+    "mark_duplicates_tumor": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
+    },
+    "mark_duplicates_tumor_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mark_duplicates_three_rules_index_and_metrics"
+      ]
+    },
+    "merge_paired_germ_maf": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_maf_merge_shells_execute_with_stale_and_failure_checks"
+      ]
+    },
+    "merge_paired_germ_maf_no_caveman": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_maf_merge_shells_execute_with_stale_and_failure_checks"
+      ]
+    },
+    "merge_paired_maf": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_maf_merge_shells_execute_with_stale_and_failure_checks"
+      ]
+    },
+    "merge_paired_vcf": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_merge_paired_vcf_uses_explicit_samples_and_merges_counts"
+      ]
+    },
+    "merge_rna_maf": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_maf_merge_shells_execute_with_stale_and_failure_checks"
+      ]
+    },
+    "merge_strelka_manta": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_merge_and_rename.py::test_all_four_merge_rules_execute_header_only_rename",
+        "test/test_merge_and_rename.py::test_germline_rules_fail_closed_on_unexpected_sample_header"
+      ]
+    },
+    "merge_strelka_manta_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_merge_and_rename.py::test_all_four_merge_rules_execute_header_only_rename",
+        "test/test_merge_and_rename.py::test_germline_rules_fail_closed_on_unexpected_sample_header"
+      ]
+    },
+    "merge_strelka_somatic_manta": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_merge_and_rename.py::test_all_four_merge_rules_execute_header_only_rename"
+      ]
+    },
+    "merge_strelka_somatic_manta_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_merge_and_rename.py::test_all_four_merge_rules_execute_header_only_rename"
+      ]
+    },
+    "merge_unpaired_maf": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_maf_merge_shells_execute_with_stale_and_failure_checks"
+      ]
+    },
+    "merge_unpaired_vcf": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_merge_unpaired_vcf_single_sample_and_rejects_paired"
+      ]
+    },
+    "muse_call": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_muse_call_wes_and_wgs_invocations_execute"
+      ]
+    },
+    "muse_call_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_muse_call_wes_and_wgs_invocations_execute"
+      ]
+    },
+    "muse_sump": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_muse_sump_missing_guard_success_and_failure"
+      ]
+    },
+    "muse_sump_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_muse_sump_wgs_args_missing_binary_rerun_and_failure"
+      ]
+    },
+    "mutect2": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_pon_contract.py::test_csi_index_is_accepted",
+        "test/test_pon_contract.py::test_global_pon_fallback_and_precedence",
+        "test/test_pon_contract.py::test_missing_empty_and_unindexed_pon_fail_fast_and_clear_stale",
+        "test/test_pon_contract.py::test_no_pon_omits_flag_but_passes_germline_resource",
+        "test/test_pon_contract.py::test_tool_failure_and_bad_output_fail_closed"
+      ]
+    },
+    "mutect2_call": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_rna_haplotype_mutect2_and_filter_staged_ref",
+        "test/test_pon_contract.py::test_csi_index_is_accepted",
+        "test/test_pon_contract.py::test_global_pon_fallback_and_precedence",
+        "test/test_pon_contract.py::test_missing_empty_and_unindexed_pon_fail_fast_and_clear_stale",
+        "test/test_pon_contract.py::test_no_pon_omits_flag_but_passes_germline_resource",
+        "test/test_pon_contract.py::test_tool_failure_and_bad_output_fail_closed"
+      ]
+    },
+    "mutect2_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_mutect2_wgs_pon_branch",
+        "test/test_optional_wgs.py::test_wgs_caller_rules_use_staged_ref_and_clear_stale",
+        "test/test_pon_contract.py::test_csi_index_is_accepted",
+        "test/test_pon_contract.py::test_global_pon_fallback_and_precedence",
+        "test/test_pon_contract.py::test_missing_empty_and_unindexed_pon_fail_fast_and_clear_stale",
+        "test/test_pon_contract.py::test_no_pon_omits_flag_but_passes_germline_resource",
+        "test/test_pon_contract.py::test_tool_failure_and_bad_output_fail_closed"
+      ]
+    },
+    "ngs_bit_mapping_normal": {
+      "gate": "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_ngs_bit.py::test_mapping_failure_and_malformed_outputs_fail_closed",
+        "test/test_ngs_bit.py::test_mapping_preflight_missing_inputs_fail_closed",
+        "test/test_ngs_bit.py::test_mapping_success_numerics_args_rerun_and_cleanup"
+      ]
+    },
+    "ngs_bit_mapping_tumor": {
+      "gate": "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_ngs_bit.py::test_mapping_failure_and_malformed_outputs_fail_closed",
+        "test/test_ngs_bit.py::test_mapping_preflight_missing_inputs_fail_closed",
+        "test/test_ngs_bit.py::test_mapping_success_numerics_args_rerun_and_cleanup"
+      ]
+    },
+    "ngs_bit_sample_gender": {
+      "gate": "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_ngs_bit.py::test_gender_failure_and_malformed_outputs_fail_closed",
+        "test/test_ngs_bit.py::test_gender_success_numerics_args_rerun_and_cleanup"
+      ]
+    },
+    "norm_filter_HaplotypeCaller": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_norm_filters_and_lofreq_rules"
+      ]
+    },
+    "norm_filter_freebayes": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_norm_filters_and_lofreq_rules"
+      ]
+    },
+    "picard_collect_wes_normal": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_picard_collect_wes_normal_and_tumor"
+      ]
+    },
+    "picard_collect_wes_tumor": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_picard_collect_wes_normal_and_tumor"
+      ]
+    },
+    "picard_collect_wgs_normal": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_picard_stats_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "picard_collect_wgs_tumor": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_picard_stats_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "picard_flength_wgs_normal": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_picard_stats_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "picard_flength_wgs_tumor": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_wgs_picard_stats_use_staged_ref_and_clear_stale"
+      ]
+    },
+    "plot_freec": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_shell.py::test_plot_freec_fallback_real_path_and_stale_cleanup"
+      ]
+    },
+    "plot_freec_unpaired": {
+      "gate": "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_shell.py::test_plot_freec_fallback_real_path_and_stale_cleanup"
+      ]
+    },
+    "prep_multiqc_data": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') && (config.run_report)",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_prep_multiqc_data_paired_and_tumor_only"
+      ]
+    },
+    "prep_multiqc_data_tumor_only": {
+      "gate": "(config.run_type == 'wes' && wildcard.control == '') && (config.run_report)",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_prep_multiqc_data_paired_and_tumor_only"
+      ]
+    },
+    "prep_multiqc_data_wgs": {
+      "gate": "(config.run_type == 'wgs' && wildcard.control != '') && (config.run_report)",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_prep_multiqc_data_wgs_filelist_rerun_and_failure"
+      ]
+    },
+    "recal_link_normal": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
+    },
+    "recal_link_tumor": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (!config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
+    },
+    "recal_link_tumor_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (!config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_recal_link_symlinks_stale_relink_and_fail_closed_check"
+      ]
+    },
+    "recalibrate_base_qualities_normal": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bqsr_rules_execute_using_staged_known_sites"
+      ]
+    },
+    "recalibrate_base_qualities_tumor": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bqsr_rules_execute_using_staged_known_sites"
+      ]
+    },
+    "recalibrate_base_qualities_tumor_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.recal_bqsr)",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bqsr_rules_execute_using_staged_known_sites"
+      ]
+    },
+    "reference_bwa_index": {
+      "gate": "config.run_type == 'wes' || config.run_type == 'wgs'",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index"
+      ]
+    },
+    "reference_index": {
+      "gate": "",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_bwa_index_and_map_rules_consume_staged_index",
+        "test/test_shared_rules.py::test_reference_index_failure_clears_stale_outputs",
+        "test/test_shared_rules.py::test_reference_index_writes_only_under_output_from_fresh_ref",
+        "test/test_shared_rules.py::test_vcf_norm_vardict_uses_staged_fai_and_fails_closed"
+      ]
+    },
+    "run_cancer_report": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.run_report && config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_run_cancer_report_shell_executes_and_fails_closed"
+      ]
+    },
+    "salmon": {
+      "gate": "config.run_type == 'rna' && config.salmon_index != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_salmon_args_numeric_output_rerun_and_failure"
+      ]
+    },
+    "sequenza_bam2seqz": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_sequenza_bam2seqz_staged_ref_rerun_and_failure_cleanup"
+      ]
+    },
+    "sequenza_call": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_cnv_r.py::test_sequenza_exomedepth_ascat_rule_shells_execute"
+      ]
+    },
+    "sequenza_seqz_binning": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.cnv_enabled)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_sequenza_seqz_binning_rerun_and_failure_cleanup"
+      ]
+    },
+    "split_maf_snp_indel": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_split_maf.py::test_split_failures_clear_stale_and_fail_closed",
+        "test/test_split_maf.py::test_split_missing_or_empty_output_fails_closed",
+        "test/test_split_maf.py::test_split_numeric_comments_rerun_and_zero_categories",
+        "test/test_split_maf.py::test_split_without_comments_keeps_header"
+      ]
+    },
+    "target_bed_index": {
+      "gate": "",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_target_bed_index_once_and_failure_cleanup"
+      ]
+    },
+    "unpair_freec_config": {
+      "gate": "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_shells.py::test_unpaired_freec_config_failure_clears_stale_output",
+        "test/test_optional_shells.py::test_unpaired_freec_config_omits_control_and_sets_force_gc"
+      ]
+    },
+    "unpair_lofreq_filter": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpair_lofreq_filter_copies_verbatim"
+      ]
+    },
+    "unpaired_call_config_strelka": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "unpaired_call_config_strelka_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "unpaired_call_strelka_manta": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "unpaired_call_strelka_manta_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_all_manta_strelka_branches_read_only_shared_target",
+        "test/test_shared_rules.py::test_dotdot_component_rundir_refused_without_deletion",
+        "test/test_shared_rules.py::test_dotdot_substring_output_dir_runs_all_rules",
+        "test/test_shared_rules.py::test_reverted_fail_closed_guards_are_rejected_and_masked",
+        "test/test_shared_rules.py::test_silent_success_fails_closed_on_empty_log_all_rules",
+        "test/test_shared_rules.py::test_success_captures_real_config_and_runworkflow_logs",
+        "test/test_shared_rules.py::test_tool_and_runworkflow_failures_fail_closed_all_rules"
+      ]
+    },
+    "unpaired_call_variants_HaplotypeCaller": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_haplotype_caller_paired_and_unpaired_arguments"
+      ]
+    },
+    "unpaired_filter_vardict": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_filter_vardict_and_strelka_filter_pass_only"
+      ]
+    },
+    "unpaired_filter_vardict_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_unpaired_filter_vardict_rna_filter_numeric_rerun_and_failure"
+      ]
+    },
+    "unpaired_freebayes": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_freebayes_arguments_and_rerun"
+      ]
+    },
+    "unpaired_freebayes_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_unpaired_rna_vardict_freebayes_and_varscan_calls"
+      ]
+    },
+    "unpaired_mutect2_call": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_pon_contract.py::test_csi_index_is_accepted",
+        "test/test_pon_contract.py::test_global_pon_fallback_and_precedence",
+        "test/test_pon_contract.py::test_missing_empty_and_unindexed_pon_fail_fast_and_clear_stale",
+        "test/test_pon_contract.py::test_no_pon_omits_flag_but_passes_germline_resource",
+        "test/test_pon_contract.py::test_tool_failure_and_bad_output_fail_closed"
+      ]
+    },
+    "unpaired_strelka_filter": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_filter_vardict_and_strelka_filter_pass_only"
+      ]
+    },
+    "unpaired_strelka_filter_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_unpaired_strelka_filter_rna_pass_filter_rerun_and_failure"
+      ]
+    },
+    "unpaired_vardict_single_mode": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_unpaired_vardict_single_mode_arguments_and_guard"
+      ]
+    },
+    "unpaired_vardict_single_mode_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_unpaired_rna_vardict_freebayes_and_varscan_calls"
+      ]
+    },
+    "vardict_filter_somatic": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vardict_filter_somatic_numeric_expression"
+      ]
+    },
+    "vardict_filter_somatic_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_vardict_filter_somatic_wgs_filter_numeric_rerun_and_failure"
+      ]
+    },
+    "vardict_paired_mode": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mutating_vardict_paired_sample_order_is_detected",
+        "test/test_historical_wes_rules.py::test_vardict_paired_mode_arguments_tumor_normal_and_guard"
+      ]
+    },
+    "vardict_paired_mode_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_vardict_paired_mode_wgs_pipeline_and_failure_cleanup"
+      ]
+    },
+    "vardict_wgs_bed_wgs": {
+      "gate": "config.run_type == 'wgs'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_vardict_wgs_bed_wgs_from_staged_fai"
+      ]
+    },
+    "varscan2_call": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_paired_outputs_and_missing_input"
+      ]
+    },
+    "varscan2_call_unpaired_indel": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_unpaired_snp_and_indel_stdout"
+      ]
+    },
+    "varscan2_call_unpaired_indel_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_unpaired_rna_vardict_freebayes_and_varscan_calls"
+      ]
+    },
+    "varscan2_call_unpaired_snp": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_call_unpaired_snp_and_indel_stdout"
+      ]
+    },
+    "varscan2_call_unpaired_snp_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_unpaired_rna_vardict_freebayes_and_varscan_calls"
+      ]
+    },
+    "varscan2_call_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_call_wgs_args_outputs_rerun_and_failure"
+      ]
+    },
+    "varscan2_filter_indel": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_filter_indel_args_output_rerun_and_failure"
+      ]
+    },
+    "varscan2_filter_snp": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_filter_snp_args_output_rerun_and_failure"
+      ]
+    },
+    "varscan2_merge_somatic": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_merge_somatic_gz_tabix_concat_sort"
+      ]
+    },
+    "varscan2_merge_somatic_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_merge_somatic_wgs_concat_guards_rerun_failure"
+      ]
+    },
+    "varscan2_merge_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_merge_unpaired_concat_reheader_sample_name"
+      ]
+    },
+    "varscan2_merge_unpaired_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_merge_unpaired_rna_reheader_guards_rerun_failure"
+      ]
+    },
+    "varscan2_mpileup": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_mpileup_paired_and_unpaired"
+      ]
+    },
+    "varscan2_mpileup_unpaired": {
+      "gate": "config.run_type == 'wes' && wildcard.control == ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_mpileup_paired_and_unpaired"
+      ]
+    },
+    "varscan2_mpileup_unpaired_rna": {
+      "gate": "config.run_type == 'rna'",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_unpaired_rna_vardict_freebayes_and_varscan_calls"
+      ]
+    },
+    "varscan2_mpileup_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_wgs.py::test_varscan2_mpileup_wgs_uses_staged_ref_and_clears_stale"
+      ]
+    },
+    "varscan2_processSomatic": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_processSomatic_classifies_snp_and_indel"
+      ]
+    },
+    "varscan2_processSomatic_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_processSomatic_wgs_outputs_rerun_and_failure"
+      ]
+    },
+    "varscan2_som_filter": {
+      "gate": "config.run_type == 'wes' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_varscan2_som_filter_removes_indel_positions"
+      ]
+    },
+    "varscan2_som_filter_wgs": {
+      "gate": "config.run_type == 'wgs' && wildcard.control != ''",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_varscan2_som_filter_wgs_args_output_rerun_and_failure"
+      ]
+    },
+    "vcf2maf_HaplotypeCaller": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_Mutect2": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_germ_caveman": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_germ_strelkamanta": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_muse": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_HaplotypeCaller": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_Mutect2": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_freebayes": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_lofreq": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_vardict": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_rna_varscan2": {
+      "gate": "config.run_type == 'rna' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_HaplotypeCaller": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_Mutect2": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_freebayes": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_lofreq": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_strelka": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_vardict": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_unpaired_varscan2": {
+      "gate": "config.run_type == 'wes' && wildcard.control == '' && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_vardict": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf2maf_varscan2": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.vep_cache_ready)",
+      "category": "executed",
+      "tests": [
+        "test/test_optional_rna.py::test_vcf2maf_rna_rules_use_staged_ref_and_fail_closed"
+      ]
+    },
+    "vcf_norm_HaplotypeCaller": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
+    },
+    "vcf_norm_Mutect2": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_mutating_vcf_norm_expression_changes_numeric_result",
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
+    },
+    "vcf_norm_germline_caveman": {
+      "gate": "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && !config.skip_caveman",
+      "category": "executed",
+      "tests": [
+        "test/test_plan_static_rules.py::test_vcf_norm_germline_caveman_staged_ref_filter_guards_failure"
+      ]
+    },
+    "vcf_norm_germline_strelkamanta": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
+    },
+    "vcf_norm_muse": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_vcf_norm_muse_wes_filters_by_target_wgs_does_not"
+      ]
+    },
+    "vcf_norm_vardict": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_shared_rules.py::test_vcf_norm_vardict_uses_staged_fai_and_fails_closed"
+      ]
+    },
+    "vcf_norm_varscan2": {
+      "gate": "(config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')",
+      "category": "executed",
+      "tests": [
+        "test/test_historical_wes_rules.py::test_vcf_norm_four_rules_expressions_records_and_guard"
+      ]
+    }
+  }
+}

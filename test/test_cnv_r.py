@@ -446,17 +446,13 @@ class CnvRuleShellTests(unittest.TestCase):
             inputs={0: str(self.tmp / "bin50.seqz.gz")},
             outputs=[str(seg)],
         )
-        proc = subprocess.run(["bash", "-c", shell], cwd=str(ROOT),
-                              env=self._env("seq_fail_fixture"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        proc = rule_harness.run_shell(
+            shell, cwd=ROOT, extra_env=self._env("seq_fail_fixture"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(len(seg.read_text().splitlines()), 1)
         self.assertTrue(Path(str(seg) + ".fixture_fallback").exists())
-        proc_fail = subprocess.run(["bash", "-c", shell], cwd=str(ROOT),
-                                   env=self._env("seq_fail_unknown"),
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   universal_newlines=True)
+        proc_fail = rule_harness.run_shell(
+            shell, cwd=ROOT, extra_env=self._env("seq_fail_unknown"))
         self.assertNotEqual(proc_fail.returncode, 0)
         self.assertFalse(seg.exists())
 
@@ -472,10 +468,8 @@ class CnvRuleShellTests(unittest.TestCase):
                     "ref": str(FIX / "refs/sequence/Homo_sapiens_assembly38_chr21.fasta")},
             outputs={"rds": str(rds), "tsv": str(tsv)},
         )
-        proc = subprocess.run(["bash", "-c", shell_ed], cwd=str(ROOT),
-                              env=self._env("success"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        proc = rule_harness.run_shell(
+            shell_ed, cwd=ROOT, extra_env=self._env("success"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(len(tsv.read_text().splitlines()), 3)
 
@@ -487,10 +481,8 @@ class CnvRuleShellTests(unittest.TestCase):
             inputs={"Tum": str(self.tmp / "T.bam"), "NC": str(self.tmp / "NC.bam")},
             outputs=[str(rdata)],
         )
-        proc = subprocess.run(["bash", "-c", shell_as], cwd=str(ROOT),
-                              env=self._env("success"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        proc = rule_harness.run_shell(
+            shell_as, cwd=ROOT, extra_env=self._env("success"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         pp = (self.out / self.genome /
               "results/cnv/paired/ascat/mini/mini_purity.ploidy.tsv")
@@ -498,10 +490,8 @@ class CnvRuleShellTests(unittest.TestCase):
             self.rules, "ASCAT_EXTRACT_PURITYPLOIDY", config=self.base,
             pair_id="mini", inputs={0: str(rdata)}, outputs=[str(pp)],
         )
-        proc = subprocess.run(["bash", "-c", shell_pp], cwd=str(ROOT),
-                              env=self._env("success"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        proc = rule_harness.run_shell(
+            shell_pp, cwd=ROOT, extra_env=self._env("success"))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(pp.read_text().splitlines()[1], "2.1\t0.75\t0.91")
         # Invalid ASCAT gender fails closed at the rule boundary.
@@ -511,10 +501,8 @@ class CnvRuleShellTests(unittest.TestCase):
             inputs={"Tum": str(self.tmp / "T.bam"), "NC": str(self.tmp / "NC.bam")},
             outputs=[str(self.tmp / "bad.rdata")],
         )
-        proc = subprocess.run(["bash", "-c", shell_bad], cwd=str(ROOT),
-                              env=self._env("success"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True)
+        proc = rule_harness.run_shell(
+            shell_bad, cwd=ROOT, extra_env=self._env("success"))
         self.assertNotEqual(proc.returncode, 0)
 
 
