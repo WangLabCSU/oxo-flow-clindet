@@ -1,9 +1,10 @@
 # Cancer case report + MultiQC, ported from upstream
 # workflow/WES/rules/report/case_report.smk + multiqc.smk.
-# run_cancer_report passes only the somatic MAF/panel/Rmd params; all CNV/QC
-# params stay unset (NULL) and the Rmd sections tolerate them exactly as the
-# upstream default mini-test path does (those inputs only exist when the CNV
-# callers run). Gated by config.run_report (default true in the port).
+# run_cancer_report passes the somatic MAF/panel/Rmd params plus the ported
+# ngs-bits assay QC inputs (gender + tumor/normal MappingQC; upstream
+# WES report/case_report.smk). CNV/conpair params remain unset (NULL) because
+# those families are excluded; the Rmd sections tolerate NULL exactly as the
+# upstream mini-test path does. Gated by config.run_report (default true).
 
 [workflow]
 name = "report"
@@ -14,7 +15,10 @@ name = "run_cancer_report"
 input = {
     somatic_mut_maf = "{config.output_dir}/{config.genome_version}/results/maf/paired/{pair_id}/merge/{pair_id}.maf",
     af_keygenes = "report/somatic_panel.tsv",
-    rmd_file = "report/main.Rmd"
+    rmd_file = "report/main.Rmd",
+    ngs_bit_sample_gender = "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/{pair_id}-gender.tsv",
+    ngs_bit_mapqc_tumor = "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_T_mapqc.txt",
+    ngs_bit_mapqc_normal = "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_NC_mapqc.txt"
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/report/{pair_id}/{pair_id}_cancer_report.html" ]
 when = "((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != '')) && (config.run_report && config.vep_cache_ready)"
@@ -22,7 +26,7 @@ resources = { memory = "10000M" }
 description = "render the clindet case report (upstream run_cancer_report + rmd.R)"
 shell = """set -euo pipefail
 rm -f {output[0]}
-Rscript scripts/smk.R --script scripts/rmd.R --param report_rmd {input.rmd_file} --param output_file {output[0]} --param af_keygenes {input.af_keygenes} --param genome_version {config.genome_version} --param tumor_name {pair_id} --param somatic_mut_maf {input.somatic_mut_maf}
+Rscript scripts/smk.R --script scripts/rmd.R --param report_rmd {input.rmd_file} --param output_file {output[0]} --param af_keygenes {input.af_keygenes} --param genome_version {config.genome_version} --param tumor_name {pair_id} --param somatic_mut_maf {input.somatic_mut_maf} --param ngs_bit_sample_gender {input.ngs_bit_sample_gender} --param ngs_bit_mapqc_tumor {input.ngs_bit_mapqc_tumor} --param ngs_bit_mapqc_normal {input.ngs_bit_mapqc_normal}
 [ -s {output[0]} ] || { echo "ERROR: run_cancer_report produced no report: {output[0]}" >&2; rm -f {output[0]}; exit 1; }"""
 [rules.environment]
 conda = "envs/cancer_report.yaml"

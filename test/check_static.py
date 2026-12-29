@@ -894,6 +894,96 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "lumpy_svtyper_paired must publish a header-only VCF for a zero-variant input")
     need("results/sv/paired/lumpy/{pair_id}/{pair_id}.lumpy.svtyper.vcf" in main_text,
          "all_sv must include the LUMPY SVTyper VCF")
+    # ---- issue #16: paired ngs-bits QC (SampleGender + MappingQC) ---------
+    ngs_gate = "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''"
+    for name in ("ngs_bit_sample_gender", "ngs_bit_mapping_tumor",
+                 "ngs_bit_mapping_normal"):
+        r = rules.get(name)
+        need(r is not None, "missing ngs-bits QC rule " + name)
+        if r is None:
+            continue
+        b, sh = r["block"], r["shell"]
+        need("conda = \"envs/ngs_bit.yaml\"" in b,
+             "%s must use the exact-pin envs/ngs_bit.yaml" % name)
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        need((wm.group(1) if wm else "") == ngs_gate,
+             "%s must gate on paired WES/WGS (%s)" % (name, ngs_gate))
+        need(sh.startswith("set -euo pipefail"),
+             "%s lacks set -euo pipefail" % name)
+        need(('SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/%s.{pair_id}.XXXXXX") || exit 1'
+              % name) in sh,
+             "%s lacks per-rule/per-pair scratch setup" % name)
+        need("trap 'rm -rf \"$SCRATCH\"' EXIT" in sh,
+             "%s lacks scratch cleanup trap" % name)
+        tool = ("SampleGender" if name == "ngs_bit_sample_gender"
+                else "MappingQC")
+        need("rm -f {output[0]}" in sh and
+             sh.index("rm -f {output[0]}") < sh.index(tool),
+             "%s must clear stale output before running the tool" % name)
+        need(re.search(r"\|\|\s*(?:true|:)(?=\s|;|$)", sh) is None,
+             "%s must not mask tool failures with || true" % name)
+        need("mv -f \"$SCRATCH/" in sh and "{output[0]}" in sh.split("mv -f", 1)[-1],
+             "%s must publish its validated scratch output atomically" % name)
+    sg = rules.get("ngs_bit_sample_gender")
+    if sg is not None:
+        b, sh = sg["block"], sg["shell"]
+        need('results/qc/ngs_bit/{pair_id}-gender.tsv' in b,
+             "ngs_bit_sample_gender must publish results/qc/ngs_bit/{pair_id}-gender.tsv")
+        need('{pair_id}-NC.bam' in b and '{pair_id}-T.bam' not in b,
+             "ngs_bit_sample_gender must consume only the paired normal BAM "
+             "(SampleGender reads -in NC upstream)")
+        need('SampleGender -in {input.bam} -method xy -out "$SCRATCH/gender.tsv"' in sh,
+             "ngs_bit_sample_gender must run SampleGender -in <NC> -method xy")
+        need("grep -q '^#file'" in sh and "grep -q '^[^#]'" in sh,
+             "ngs_bit_sample_gender must validate header and data row")
+        need("empty or malformed gender TSV" in sh,
+             "ngs_bit_sample_gender must fail closed with an explicit error")
+    for name, group in (("ngs_bit_mapping_tumor", "T"),
+                        ("ngs_bit_mapping_normal", "NC")):
+        r = rules.get(name)
+        if r is None:
+            continue
+        b, sh = r["block"], r["shell"]
+        out_tmpl = ("{config.output_dir}/{config.genome_version}/results/qc/"
+                    "ngs_bit/paired/{pair_id}/{pair_id}_%s_mapqc.txt" % group)
+        need(out_tmpl in b,
+             "%s output path must match upstream %s" % (name, out_tmpl))
+        need('{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-%s.bam' % group in b,
+             "%s must consume paired %s recal BAM" % (name, group))
+        need('results/recal/paired/{pair_id}-%s.bam.bai' % group in b,
+             "%s must declare the paired %s BAM index input" % (name, group))
+        need(staged_ref in b and staged_fai in b,
+             "%s must consume the staged reference FASTA and .fai" % name)
+        need('bed = "{config.target_bed}"' in b,
+             "%s must consume the configured target BED" % name)
+        need('export TMPDIR="$SCRATCH"' in sh,
+             "%s must isolate TMPDIR to its scratch dir" % name)
+        need('MappingQC -in {input.bam} -roi {input.bed} -txt -ref {input.ref} -out "$SCRATCH/mapqc.txt"' in sh,
+             "%s must run MappingQC with the upstream flags" % name)
+        for key, needle in (("bai", "MappingQC BAM index missing"),
+                            ("ref_fai", "MappingQC reference index missing"),
+                            ("bed", "MappingQC target BED missing")):
+            need("[ -s {input.%s} ]" % key in sh and needle in sh,
+                 "%s must preflight-check input.%s and fail closed" % (name, key))
+        need("grep -q '^mapped read percentage:'" in sh,
+             "%s must validate MappingQC output metrics" % name)
+        need("empty or malformed mapqc output" in sh,
+             "%s must fail closed on empty/malformed MappingQC output" % name)
+    rep = rules.get("run_cancer_report")
+    if rep is not None:
+        rb, rsh = rep["block"], rep["shell"]
+        for key, path in (
+            ("ngs_bit_sample_gender",
+             "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/{pair_id}-gender.tsv"),
+            ("ngs_bit_mapqc_tumor",
+             "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_T_mapqc.txt"),
+            ("ngs_bit_mapqc_normal",
+             "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_NC_mapqc.txt"),
+        ):
+            need("%s = \"%s\"" % (key, path) in rb,
+                 "run_cancer_report must declare %s input" % key)
+            need("--param %s {input.%s}" % (key, key) in rsh,
+                 "run_cancer_report must pass --param %s" % key)
     return errs
 
 
@@ -1138,7 +1228,7 @@ def main():
     check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
-    check(len(rules) == 203, "expected 203 rule definitions, parsed %d" % len(rules))
+    check(len(rules) == 206, "expected 206 rule definitions, parsed %d" % len(rules))
     check("rating" not in meta,
           "metadata.json must not declare an effective rating (fleet derives it)")
     scope = meta.get("scope")

@@ -43,7 +43,7 @@
     "isofox",
     "bqsr"
   ],
-  "description": "Cancer genome and transcriptome workflow ported from zyllifeworld/clindet @ 360c81d6 in its upstream single-entry form: one workflow file, [config] run_type (wes|wgs|rna) selects the rule tree, and paired vs tumor-only WES is derived per pair from the sample sheet. 203 rules cover paired/tumor-only WES somatic and germline calling (Mutect2, VarDict, VarScan2, MuSE, HaplotypeCaller, Strelka2+Manta, default-on CaVEMan), bcftools normalization, merged VCFs, vcf2maf/VEP MAF annotation, mutation flagging, cancer report and MultiQC; opt-in BQSR; a fail-closed CNV subset (paired Control-FREEC, Sequenza, ExomeDepth, ASCAT; tumor-only WES Control-FREEC under the pair-level wildcard.control == '' gate); WGS SV/callers (delly, svaba, lumpy+svtyper, Manta); and RNA fusion/expression (arriba, TRUST4, isofox; RNA remains a draft). Gates: the VEP/MAF/case-report tail is disabled while vep_cache_ready=false; CaVEMan is on by default and requires envs/caveman.post-deploy.sh (pass skip_caveman=true to opt out); CNV is off unless cnv_enabled=true; RNA alternative splicing is excluded. Default WES runs use skip_caveman=false and vep_cache_ready=false; with skip_caveman=true they produce BAMs, caller/normalized/merged VCFs and MultiQC. The Mutect2 panel-of-normals surface is a user-supplied tabix-indexed PoN VCF (config.pon fallback or config.wes_pon/config.wgs_pon; fail-fast validation); the upstream PoN build chain is D-class excluded with FACETS. The default WES path has prior end-to-end fixture validation recorded in docs/verification.md; current CI executes dry-run gates and offline rule-shell tests across CaVEMan, VEP/MAF/case-report, WGS and RNA branches.",
+  "description": "Cancer genome and transcriptome workflow ported from zyllifeworld/clindet @ 360c81d6 in its upstream single-entry form: one workflow file, [config] run_type (wes|wgs|rna) selects the rule tree, and paired vs tumor-only WES is derived per pair from the sample sheet. 206 rules cover paired/tumor-only WES somatic and germline calling (Mutect2, VarDict, VarScan2, MuSE, HaplotypeCaller, Strelka2+Manta, default-on CaVEMan), bcftools normalization, merged VCFs, vcf2maf/VEP MAF annotation, mutation flagging, cancer report and MultiQC, paired ngs-bits QC (SampleGender + MappingQC); opt-in BQSR; a fail-closed CNV subset (paired Control-FREEC, Sequenza, ExomeDepth, ASCAT; tumor-only WES Control-FREEC under the pair-level wildcard.control == '' gate); WGS SV/callers (delly, svaba, lumpy+svtyper, Manta); and RNA fusion/expression (arriba, TRUST4, isofox; RNA remains a draft). Gates: the VEP/MAF/case-report tail is disabled while vep_cache_ready=false; CaVEMan is on by default and requires envs/caveman.post-deploy.sh (pass skip_caveman=true to opt out); CNV is off unless cnv_enabled=true; RNA alternative splicing is excluded. Default WES runs use skip_caveman=false and vep_cache_ready=false; with skip_caveman=true they produce BAMs, caller/normalized/merged VCFs and MultiQC. The Mutect2 panel-of-normals surface is a user-supplied tabix-indexed PoN VCF (config.pon fallback or config.wes_pon/config.wgs_pon; fail-fast validation); the upstream PoN build chain is D-class excluded with FACETS. The default WES path has prior end-to-end fixture validation recorded in docs/verification.md; current CI executes dry-run gates and offline rule-shell tests across CaVEMan, VEP/MAF/case-report, WGS and RNA branches.",
   "scope": [
     "ASCAT_EXTRACT_PURITYPLOIDY",
     "CM_call",
@@ -153,6 +153,9 @@
     "mutect2",
     "mutect2_call",
     "mutect2_wgs",
+    "ngs_bit_mapping_normal",
+    "ngs_bit_mapping_tumor",
+    "ngs_bit_sample_gender",
     "norm_filter_HaplotypeCaller",
     "norm_filter_freebayes",
     "picard_collect_wes_normal",
@@ -258,7 +261,7 @@
     "conpair contamination check \u2014 custom conpair_latest.sif container",
     "ASCATsc (feeds the BRASS input chain; HMF ASCATsc.R) + multi-lane entry variant (mapping_muliti.smk) \u2014 non-default-path variants",
     "Mutect2 PoN build chain (upstream WES/WGS SNV/Mutect2_pon.smk: call_variants_pon / pon_GB / M2_CSPN / M2_ST / M2_SNC / M2_contam / M2_filter; and pon_facetsCH in WES/WGS CNV/facets.smk) \u2014 D-class excluded because it needs the excluded FACETS family (snp-pileup/FACETS container inputs and a facility-specific GenomicsDB workspace); the portable surface is a user-supplied tabix-indexed PoN VCF passed via config.pon (fallback) or config.wes_pon/config.wgs_pon to the four Mutect2 callers as GATK -pon, with fail-fast validation for missing/empty/unindexed files and --germline-resource always passed; see README 'Mutect2 panel of normals (PoN)'",
-    "CNV/SV/QC callers not ported: BIC-seq2 (WES bicseq2.smk + WGS bicseq.smk: upstream stub/dead rules with undefined variables and no bioconda bicseq2 package; only bicseq2-norm/seg exist), esvee (WGS SV/esvee.smk: only a dead off-default prep rule with hardcoded local esvee jar/known_fusions bed and a misnamed output; no esvee completion caller upstream), sentieon WGS paired caller (WGS SNV/sentieon.smk; the RNA-side sentieon chain is already noted in the port), lancet2 (WES SNV/Lancet2.smk \u2014 off-default custom lancet:v2.8.6 image; no conda lancet2 package, only legacy lancet 0.9.0), moalmanac + split_maf_snp_indel (common case_report.smk \u2014 moalmanac hardcodes /moalmanac/moalmanac.py + config/databases and consumes excluded FACETS CNA/purity outputs; no bioconda package), orange + bamMetrics WGS report (report/orange.smk \u2014 downstream of excluded purple/linx and HMF resource tree; upstream typos/undefined output_dir), ngs_bit QC (common qc.smk: 145), summary_softwares version grid (common summary_softwares.smk; the port substitutes conda env versions in MultiQC)",
+    "CNV/SV/QC callers not ported: BIC-seq2 (WES bicseq2.smk + WGS bicseq.smk: upstream stub/dead rules with undefined variables and no bioconda bicseq2 package; only bicseq2-norm/seg exist), esvee (WGS SV/esvee.smk: only a dead off-default prep rule with hardcoded local esvee jar/known_fusions bed and a misnamed output; no esvee completion caller upstream), sentieon WGS paired caller (WGS SNV/sentieon.smk; the RNA-side sentieon chain is already noted in the port), lancet2 (WES SNV/Lancet2.smk \u2014 off-default custom lancet:v2.8.6 image; no conda lancet2 package, only legacy lancet 0.9.0), moalmanac + split_maf_snp_indel (common case_report.smk \u2014 moalmanac hardcodes /moalmanac/moalmanac.py + config/databases and consumes excluded FACETS CNA/purity outputs; no bioconda package), orange + bamMetrics WGS report (report/orange.smk \u2014 downstream of excluded purple/linx and HMF resource tree; upstream typos/undefined output_dir), summary_softwares version grid (common summary_softwares.smk; the port substitutes conda env versions in MultiQC)",
     "Reference-data/setup rule family (upstream setup/* download_* x19, build_b37_ref / build_hg38_ref / build_bwa_index / build_star_index / rsem_star_index etc.) \u2014 the README records the concept (reference-data utilities without a mini fixture, not ported); these rule names are not individually listed upstream-side documents \u2014 see the README setup note"
   ],
   "not_applicable": [
@@ -270,7 +273,7 @@
     "telomerecat \u2014 marked 'departed' upstream (workflow/WGS/rules/mapping.smk)",
     "WES rules/filtering.smk select_calls / hard_filter_calls / recalibrate_calls / merge_calls \u2014 upstream dead chain (the `results/genotyped/all.vcf.gz` input has no producer in the tree), so nothing to port"
   ],
-  "rule_count": 203,
+  "rule_count": 206,
   "tools": [
     "fastp",
     "bwa 0.7.19",
@@ -295,11 +298,12 @@
     "ensembl-vep 114.2",
     "libboost 1.85.0",
     "multiqc",
-    "R >= 4.4 (knitr, data.table, gpgr via post-deploy)"
+    "R >= 4.4 (knitr, data.table, gpgr via post-deploy)",
+    "ngs-bits 2025_12 (envs/ngs_bit.yaml)"
   ],
   "installation": {
     "engine": "oxo-flow >= 0.38.0",
-    "toolchain": "conda or mamba on PATH (the oxo-flow conda backend builds the repo-local envs automatically) + conda envs (envs/*.yaml) for every tool/computational rule (default WES, opt-in BQSR, WGS, RNA, CaVEMan; the six all* aggregators, CM_cnv touch-only and two site-provided sansa rules declare no env): gatk4, vardict, muse, lofreq, freebayes, varscan, strelka2, manta, clindet_vep, delly, svaba, arriba, hmftools (isofox); CaVEMan wrapper/post-processing/core binaries have no bioconda/conda-forge packages and are built from pinned upstream sources by envs/caveman.post-deploy.sh; the VEP cache is installed via the clindet_vep env post-deploy",
+    "toolchain": "conda or mamba on PATH (the oxo-flow conda backend builds the repo-local envs automatically) + conda envs (envs/*.yaml) for every tool/computational rule (default WES, opt-in BQSR, WGS, RNA, CaVEMan; the six all* aggregators, CM_cnv touch-only and two site-provided sansa rules declare no env): gatk4, vardict, muse, lofreq, freebayes, varscan, strelka2, manta, clindet_vep, delly, svaba, arriba, hmftools (isofox), ngs_bits (ngs_bit); CaVEMan wrapper/post-processing/core binaries have no bioconda/conda-forge packages and are built from pinned upstream sources by envs/caveman.post-deploy.sh; the VEP cache is installed via the clindet_vep env post-deploy",
     "requirements": [
       "Linux x86_64; oxo-flow >= 0.38.0 (CI-pinned release asset with SHA-256).",
       "Conda or mamba available on PATH: every computational rule runs in a repo-local conda env from envs/*.yaml, created automatically by oxo-flow; without conda/mamba, oxo-flow env check fails for every computational rule.",

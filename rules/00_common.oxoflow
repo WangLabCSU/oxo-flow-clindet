@@ -469,3 +469,109 @@ export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 gatk CollectHsMetrics --INPUT {input.bam} --OUTPUT {output[0]} --REFERENCE_SEQUENCE {input.reference} --BAIT_INTERVALS {input.intervals} --TARGET_INTERVALS {input.intervals}"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
+
+# ------------------------------------------------ ngs-bits QC (issue #16) ----
+# Ported from upstream workflow/common/rules/qc.smk (ngs_bit_sample_gender,
+# ngs_bit_mapping) with the upstream singularity ngs_bit image replaced by the
+# exact-pin conda env envs/ngs_bit.yaml (ngs-bits 2025_12). Paired only.
+# Upstream ngs_bit_sample_gender declares Tum and NC inputs but only passes
+# the normal BAM to SampleGender; the port declares only the consumed NC BAM.
+# MappingQC runs per tumor/normal BAM against the staged reference (read-only)
+# and the configured target BED; both tools publish into outputs/scratch and
+# fail closed on tool errors, empty output, or malformed output.
+[[rules]]
+name = "ngs_bit_sample_gender"
+input = {
+    bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam"
+}
+output = [ "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/{pair_id}-gender.tsv" ]
+description = "SampleGender XY inference from the paired normal recal BAM (upstream common qc.smk ngs_bit_sample_gender; conda ngs-bits)"
+when = "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ngs_bit_sample_gender.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+rm -f {output[0]}
+if ! SampleGender -in {input.bam} -method xy -out "$SCRATCH/gender.tsv" > "$SCRATCH/gender.log" 2>&1; then
+    cat "$SCRATCH/gender.log" >&2
+    rm -f {output[0]}
+    exit 1
+fi
+if [ ! -s "$SCRATCH/gender.tsv" ] || ! grep -q '^#file' "$SCRATCH/gender.tsv" || ! grep -q '^[^#]' "$SCRATCH/gender.tsv"; then
+    echo "ERROR: SampleGender produced an empty or malformed gender TSV for {pair_id}: {output[0]}" >&2
+    if [ -s "$SCRATCH/gender.log" ]; then cat "$SCRATCH/gender.log" >&2; fi
+    rm -f {output[0]}
+    exit 1
+fi
+mv -f "$SCRATCH/gender.tsv" {output[0]}"""
+[rules.environment]
+conda = "envs/ngs_bit.yaml"
+
+[[rules]]
+name = "ngs_bit_mapping_tumor"
+input = {
+    bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam",
+    bai = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-T.bam.bai",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    ref_fai = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai",
+    bed = "{config.target_bed}"
+}
+output = [ "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_T_mapqc.txt" ]
+description = "MappingQC on the paired tumor recal BAM (upstream common qc.smk ngs_bit_mapping; conda ngs-bits)"
+when = "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ngs_bit_mapping_tumor.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export TMPDIR="$SCRATCH"
+rm -f {output[0]}
+[ -s {input.bai} ] || { echo "ERROR: MappingQC BAM index missing for {pair_id}-T: {input.bai}" >&2; exit 1; }
+[ -s {input.ref_fai} ] || { echo "ERROR: MappingQC reference index missing: {input.ref_fai}" >&2; exit 1; }
+[ -s {input.bed} ] || { echo "ERROR: MappingQC target BED missing: {input.bed}" >&2; exit 1; }
+if ! MappingQC -in {input.bam} -roi {input.bed} -txt -ref {input.ref} -out "$SCRATCH/mapqc.txt" > "$SCRATCH/mapqc.log" 2>&1; then
+    cat "$SCRATCH/mapqc.log" >&2
+    rm -f {output[0]}
+    exit 1
+fi
+if [ ! -s "$SCRATCH/mapqc.txt" ] || ! grep -q '^mapped read percentage:' "$SCRATCH/mapqc.txt"; then
+    echo "ERROR: MappingQC produced an empty or malformed mapqc output for {pair_id}-T: {output[0]}" >&2
+    if [ -s "$SCRATCH/mapqc.log" ]; then cat "$SCRATCH/mapqc.log" >&2; fi
+    rm -f {output[0]}
+    exit 1
+fi
+mv -f "$SCRATCH/mapqc.txt" {output[0]}"""
+[rules.environment]
+conda = "envs/ngs_bit.yaml"
+
+[[rules]]
+name = "ngs_bit_mapping_normal"
+input = {
+    bam = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam",
+    bai = "{config.output_dir}/{config.genome_version}/results/recal/paired/{pair_id}-NC.bam.bai",
+    ref = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa",
+    ref_fai = "{config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa.fai",
+    bed = "{config.target_bed}"
+}
+output = [ "{config.output_dir}/{config.genome_version}/results/qc/ngs_bit/paired/{pair_id}/{pair_id}_NC_mapqc.txt" ]
+description = "MappingQC on the paired normal recal BAM (upstream common qc.smk ngs_bit_mapping; conda ngs-bits)"
+when = "(config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control != ''"
+shell = """set -euo pipefail
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ngs_bit_mapping_normal.{pair_id}.XXXXXX") || exit 1
+trap 'rm -rf "$SCRATCH"' EXIT
+export TMPDIR="$SCRATCH"
+rm -f {output[0]}
+[ -s {input.bai} ] || { echo "ERROR: MappingQC BAM index missing for {pair_id}-NC: {input.bai}" >&2; exit 1; }
+[ -s {input.ref_fai} ] || { echo "ERROR: MappingQC reference index missing: {input.ref_fai}" >&2; exit 1; }
+[ -s {input.bed} ] || { echo "ERROR: MappingQC target BED missing: {input.bed}" >&2; exit 1; }
+if ! MappingQC -in {input.bam} -roi {input.bed} -txt -ref {input.ref} -out "$SCRATCH/mapqc.txt" > "$SCRATCH/mapqc.log" 2>&1; then
+    cat "$SCRATCH/mapqc.log" >&2
+    rm -f {output[0]}
+    exit 1
+fi
+if [ ! -s "$SCRATCH/mapqc.txt" ] || ! grep -q '^mapped read percentage:' "$SCRATCH/mapqc.txt"; then
+    echo "ERROR: MappingQC produced an empty or malformed mapqc output for {pair_id}-NC: {output[0]}" >&2
+    if [ -s "$SCRATCH/mapqc.log" ]; then cat "$SCRATCH/mapqc.log" >&2; fi
+    rm -f {output[0]}
+    exit 1
+fi
+mv -f "$SCRATCH/mapqc.txt" {output[0]}"""
+[rules.environment]
+conda = "envs/ngs_bit.yaml"
