@@ -40,7 +40,8 @@ families. See also [not_ported.md](not_ported.md) and
 | make_region_bed_list + flag_mutation_pairead_maf | `make_region_bed_list` + `flag_mutation_pairead_maf` | flag_mutation_maf.R (verbatim) | `make_region_bed_list` is single-instance over the pair domain (fixed `results/bed_list.tsv`, no per-pair fan-out/race); an empty/header-only bed list writes explicit `bed_annotation_count=0` and `bed_annotation_labels=NONE` |
 | run_cancer_report | `run_cancer_report` | R >=4.4 (knitr, gpgr via post-deploy) | only MAF/panel/Rmd params; CNV/QC params unset (NULL) as in upstream default path |
 | combined_multiqc | `prep_multiqc_data` + `prep_multiqc_data_wgs` + `prep_multiqc_data_tumor_only` + `combined_multiqc_prep_multiqc_data` + `combined_multiqc` | multiqc | combined gather/report are single-instance over `config.pairs_list` (no per-pair output race) and include tumor-only WES filelists, so a tumor-only-only cohort gets a combined MultiQC report; conpair/purple inputs out of scope |
-| freec_config / freec_call_paired / plot_freec | `freec_config` / `freec_call_paired` / `plot_freec` | Control-FREEC 11.6, sambamba 1.0.1 | `config_freec.py` + `config_exome.ini`; fail-closed with explicit `cnv_fixture_fallback` + known EM signature note; stale outputs/notes + plot stub cleared on rerun; `when = "config.cnv_enabled"` |
+| freec_config / freec_call_paired / plot_freec | `freec_config` / `freec_call_paired` / `plot_freec` | Control-FREEC 11.6, sambamba 1.0.1 | paired CNV branch (`wildcard.control != ''`); `config_freec.py` + `config_exome.ini`; fail-closed with explicit `cnv_fixture_fallback` + known EM signature note; stale outputs/notes + plot stub cleared on rerun |
+| unpair_freec_config / freec_call_unpaired / plot_freec_unpaired | `unpair_freec_config` / `freec_call_unpaired` / `plot_freec_unpaired` + `all_cnv_unpaired` target | Control-FREEC 11.6, sambamba 1.0.1 | tumor-only WES pair-level gate (`wildcard.control == ''` + `cnv_enabled` + `run_type == 'wes'`); consumes `results/recal/unpaired/{pair_id}-T.bam`; `config_freec.py` removes `[control]`; WES `forceGCcontentNormalization=1`; WGS unpaired not wired (no WGS unpaired BAM producers); same fail-closed/fallback/rerun semantics as paired |
 | sequenza bam2seqz/binning/call | `sequenza_bam2seqz` / `sequenza_seqz_binning` / `sequenza_call` | sequenza-utils 3.0.0, r-sequenza 3.0.0 | upstream's referenced `scripts/sequenza.R` does not exist in the tree — port ships the standard extract→fit→results chain (`scripts/sequenza_call.R`), fail-closed with explicit fixture fallback + provenance note + atomic outputs |
 | CNA_exomedepth | `CNA_exomedepth` | ExomeDepth 1.1.18 | fail-closed call/annotation/counts; explicit fixture fallback, annotation-fallback and `zero_calls` sidecars; atomic RDS/TSV; upstream counts over hardcoded exons.hg19 (dead `target.file` read) — port keeps that and adds `use_target_bed` for the mini fixture |
 | CNA_ASCAT / ASCAT_EXTRACT_PURITYPLOIDY | `CNA_ASCAT` / `ASCAT_EXTRACT_PURITYPLOIDY` | ASCAT 3.2.0, alleleCounter | fail-closed `ASCAT.R` with validated explicit `ascat_gender`/`ascat_chroms`/GC/rt config; `ascat_pp.R` rejects NULL rdata without fixture provenance and copies the sidecar; atomic outputs |
@@ -79,7 +80,11 @@ families. See also [not_ported.md](not_ported.md) and
   workspace). The port accepts a user-supplied tabix-indexed PoN via
   `config.pon`/`config.wes_pon`/`config.wgs_pon` (`-pon`, with fail-fast
   validation); see README `Mutect2 panel of normals (PoN)`.
-- unpaired CNV (upstream `rtm/unpaired/CNV.smk`: freec + purple): the
-  ported CNV branch is paired-only (upstream mini-test default
-  `somatic_cnv_list: [notrun]`).
+- unpaired CNV purple (upstream `rtm/unpaired/CNV/purple.smk`): the
+  HMF containers + multi-GB resources make it non-portable; unpaired
+  Control-FREEC IS ported for tumor-only WES pairs (`wildcard.control == ''`
+  + `run_type == 'wes'` gate, `unpair_freec_config`/`freec_call_unpaired`/
+  `plot_freec_unpaired`), with `all_cnv_unpaired` aggregating its plot.
+  WGS unpaired is not wired because the port has no WGS unpaired BAM
+  producers.
 

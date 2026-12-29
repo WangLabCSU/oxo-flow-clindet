@@ -367,6 +367,50 @@ class PlanAuditTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             assert_rna_optional_plan(self, insts)
 
+    def test_cnv_pair_level_gate_schedules_paired_and_tumor_only_work(self):
+        # Default sheet: mini is paired, mini2 is tumor-only. Tumor-only
+        # Control-FREEC is WES-only because the port has no WGS unpaired BAM
+        # producers (scheduling it on WGS would block on missing inputs).
+        for rtype in ("wes", "wgs"):
+            with self.subTest(run_type=rtype):
+                args = ["--arg", "cnv_enabled=true"]
+                if rtype == "wgs":
+                    args = ["--arg", "run_type=wgs"] + args
+                proc = run_plan(ROOT, args)
+                self.assertEqual(proc.returncode, 0, proc.stdout)
+                insts = parse_plan(proc.stdout)
+                names = {i["name"] for i in insts if i["status"] == "run"}
+                for name in ("freec_config_mini", "freec_call_paired_mini",
+                             "plot_freec_mini", "all_cnv_mini"):
+                    self.assertIn(name, names)
+                unpaired = ("unpair_freec_config_mini2",
+                            "freec_call_unpaired_mini2",
+                            "plot_freec_unpaired_mini2",
+                            "all_cnv_unpaired_mini2")
+                if rtype == "wes":
+                    for name in unpaired:
+                        self.assertIn(name, names)
+                else:
+                    for name in unpaired:
+                        self.assertNotIn(name, names)
+                    self.assertNotIn("workflow-level inputs missing", proc.stdout)
+                for bad in ("unpair_freec_config_mini",
+                            "freec_call_unpaired_mini",
+                            "plot_freec_unpaired_mini",
+                            "all_cnv_unpaired_mini",
+                            "freec_config_mini2",
+                            "freec_call_paired_mini2",
+                            "plot_freec_mini2",
+                            "all_cnv_mini2"):
+                    self.assertNotIn(bad, names)
+        proc_off = run_plan(ROOT)
+        self.assertEqual(proc_off.returncode, 0, proc_off.stdout)
+        names_off = {i["name"] for i in parse_plan(proc_off.stdout)
+                     if i["status"] == "run"}
+        self.assertFalse(any("freec" in n or n.startswith("all_cnv")
+                             for n in names_off),
+                         "CNV scheduled while cnv_enabled=false")
+
     def test_wgs_plan_uses_whole_genome_intervals(self):
         proc = run_plan(ROOT, ["--arg", "run_type=wgs"])
         self.assertEqual(proc.returncode, 0, proc.stdout)

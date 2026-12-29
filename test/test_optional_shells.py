@@ -240,15 +240,8 @@ class SequenzaShellTests(BaseShellTest):
 
 
 class FreecConfigTests(BaseShellTest):
-    def test_freec_config_executes_with_staged_ref_input(self):
-        tum = self.make_input("in/mini-T.bam", "bam")
-        nc = self.make_input("in/mini-NC.bam", "bam")
-        out = (self.out / self.genome /
-               "results/cnv/paired/freec/mini/mini_config_freec.ini")
-        inputs = {"Tum": str(tum), "NC": str(nc),
-                  "ini_template": str(ROOT / "scripts/config_exome.mini.ini"),
-                  "ref": str(self.staged_ref)}
-        config = {
+    def freec_cfg(self):
+        return {
             "freec_ini_template": str(ROOT / "scripts/config_exome.mini.ini"),
             "freec_chr_len_file": str(ROOT / "test/fixtures/cnv/freec_chrlen.txt"),
             "freec_chr_files": str(ROOT / "test/fixtures/cnv/freec_chr_fasta"),
@@ -257,6 +250,16 @@ class FreecConfigTests(BaseShellTest):
             "threads": 10,
             "effective_threads": 10,
         }
+
+    def test_freec_config_executes_with_staged_ref_input(self):
+        tum = self.make_input("in/mini-T.bam", "bam")
+        nc = self.make_input("in/mini-NC.bam", "bam")
+        out = (self.out / self.genome /
+               "results/cnv/paired/freec/mini/mini_config_freec.ini")
+        inputs = {"Tum": str(tum), "NC": str(nc),
+                  "ini_template": str(ROOT / "scripts/config_exome.mini.ini"),
+                  "ref": str(self.staged_ref)}
+        config = self.freec_cfg()
         proc = self.run_rule("freec_config", inputs, [str(out)], config=config)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         text = out.read_text()
@@ -266,6 +269,48 @@ class FreecConfigTests(BaseShellTest):
         self.assertIn("outputDir = " + str(out.parent), text)
         self.assertIn("SambambaThreads = 10", text)
         self.assertIn("maxThreads = 6", text)
+        self.assertIn("[control]", text)
+        self.assertIn("forceGCcontentNormalization = 0", text)
+
+    def test_unpaired_freec_config_omits_control_and_sets_force_gc(self):
+        tum = self.make_input("in/mini2-T.bam", "bam")
+        config = self.freec_cfg()
+        for run_type, expected_gc in (("wes", "1"),):
+            with self.subTest(run_type=run_type):
+                out = (self.out / self.genome /
+                       "results/cnv/unpaired/freec/mini2/mini2_config_freec.ini")
+                if out.exists():
+                    out.unlink()
+                inputs = {"Tum": str(tum),
+                          "ini_template": str(ROOT / "scripts/config_exome.mini.ini"),
+                          "ref": str(self.staged_ref)}
+                proc = self.run_rule(
+                    "unpair_freec_config", inputs, [str(out)],
+                    config=dict(config, run_type=run_type), pair_id="mini2")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                text = out.read_text()
+                self.assertIn("mateFile = " + str(tum), text)
+                self.assertNotIn("[control]", text)
+                self.assertNotIn("mini-NC", text)
+                self.assertIn("forceGCcontentNormalization = " + expected_gc, text)
+                self.assertIn("captureRegions = " + config["target_bed"], text)
+                self.assertIn("outputDir = " + str(out.parent), text)
+                self.assertIn("SambambaThreads = 10", text)
+                self.assertIn("maxThreads = 6", text)
+
+    def test_unpaired_freec_config_failure_clears_stale_output(self):
+        tum = self.make_input("in/mini2-T.bam", "bam")
+        out = (self.out / self.genome /
+               "results/cnv/unpaired/freec/mini2/mini2_config_freec.ini")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("stale\n")
+        inputs = {"Tum": str(tum),
+                  "ini_template": str(self.tmp / "missing_template.ini"),
+                  "ref": str(self.staged_ref)}
+        proc = self.run_rule("unpair_freec_config", inputs, [str(out)],
+                             config=self.freec_cfg(), pair_id="mini2")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(out.exists())
 
 
 STUB_RScript_WRITE = r'''#!/usr/bin/env python3

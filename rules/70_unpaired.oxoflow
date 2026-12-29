@@ -33,8 +33,11 @@
 #     plus multi-GB resource trees — not shippable as a port; the upstream
 #     shipped default tumor_only_caller is [sage], so these are honored as
 #     documented exclusions.
-#   - WES unpaired CNV (unpaired purple/freec): same custom-container
-#     constraint; the paired CNV subset port covers freec with paired input.
+#   - unpaired CNV purple: HMF custom containers + multi-GB resources
+#     (rules/80_cnv.oxoflow); unpaired Control-FREEC IS ported for tumor-only
+#     WES pairs under the pair-level wildcard.control == '' gate. WGS
+#     unpaired CNV is not wired because the port has no WGS unpaired BAM
+#     producers (only WES unpaired fastp/mapping/dedup/recal exist).
 
 [workflow]
 name = "unpaired"

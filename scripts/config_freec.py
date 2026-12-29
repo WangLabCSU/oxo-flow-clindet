@@ -60,10 +60,18 @@ config['general']['maxThreads'] = snakemake.params['maxThreads']
 # config['BAF']['SNPfile'] = snakemake.params['snp_file']
 
 config['sample']['mateFile'] = tumor_bam
-config['control']['mateFile'] = normal_bam
-if "NC" not in snakemake.input.keys():
+if "NC" in snakemake.input.keys():
+    if not config.has_section('control'):
+        config.add_section('control')
+    config['control']['mateFile'] = normal_bam
+elif config.has_section('control'):
+    # Tumor-only Control-FREEC must not inherit the template's [control] section.
     config.remove_section('control')
 
+if "forceGCcontentNormalization" in snakemake.params.keys():
+    config['general']['forceGCcontentNormalization'] = str(
+        snakemake.params['forceGCcontentNormalization']
+    )
 
 config['target']['captureRegions'] = bed
 

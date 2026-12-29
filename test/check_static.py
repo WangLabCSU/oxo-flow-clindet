@@ -221,8 +221,8 @@ def check_config_dir_cleanup_mock(rules):
 # Rules intentionally without an environment block: output aggregators,
 # CM_cnv (touch only) and the two site-provided sansa wrapper rules.
 NO_ENV_ALLOWED = {
-    "all", "all_vcf", "all_cnv", "all_sv", "all_unpaired", "all_unpaired_maf",
-    "CM_cnv", "SV_sansa_anno_svaba", "SV_sansa_annodelly",
+    "all", "all_vcf", "all_cnv", "all_cnv_unpaired", "all_sv", "all_unpaired",
+    "all_unpaired_maf", "CM_cnv", "SV_sansa_anno_svaba", "SV_sansa_annodelly",
 }
 
 
@@ -411,8 +411,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "STAR_arriba_map stamp output must remain its _star.log file")
     # All-rules sweep: creating an output via touch is only allowed for
     # upstream aggregator .done sentinels and CM_cnv's empty CNV BEDs.
-    touch_allowed = {"all", "all_vcf", "all_cnv", "all_sv", "all_unpaired",
-                     "all_unpaired_maf", "CM_cnv"}
+    touch_allowed = {"all", "all_vcf", "all_cnv", "all_cnv_unpaired", "all_sv",
+                     "all_unpaired", "all_unpaired_maf", "CM_cnv"}
     for name, r in rules.items():
         if re.search(r"(?m)^\s*touch\s+\{output", r["shell"]):
             need(name in touch_allowed,
@@ -771,6 +771,58 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s must always pass --germline-resource" % name)
         need('rm -f {output[0]}' in sh and "grep -q '^#CHROM'" in sh,
              "%s must clear stale outputs and fail closed on headerless VCF" % name)
+
+    # ---- issue #8: pair-level CNV gates + tumor-only Control-FREEC --------
+    paired_cnv = (
+        "freec_config", "freec_call_paired", "plot_freec",
+        "sequenza_bam2seqz", "sequenza_seqz_binning", "sequenza_call",
+        "CNA_exomedepth", "CNA_ASCAT", "ASCAT_EXTRACT_PURITYPLOIDY",
+    )
+    def rule_when(name):
+        b = rules.get(name, {}).get("block", "")
+        wm = re.search(r'(?m)^when\s*=\s*"([^"]*)"', b)
+        return wm.group(1) if wm else ""
+    for name in paired_cnv:
+        we = rule_when(name)
+        need("wildcard.control != ''" in we and "config.cnv_enabled" in we,
+             "%s must gate on paired wildcard.control != '' and cnv_enabled" % name)
+    for name in ("unpair_freec_config", "freec_call_unpaired",
+                 "plot_freec_unpaired", "all_cnv_unpaired"):
+        we = rule_when(name)
+        need("wildcard.control == ''" in we and "config.cnv_enabled" in we and
+             "config.run_type == 'wes'" in we and
+             "config.run_type == 'wgs'" not in we,
+             "%s must gate on tumor-only WES wildcard.control == '' (cnv_enabled; no unpaired WGS producers)" % name)
+    unpair_cfg = rules.get("unpair_freec_config", {}).get("block", "")
+    need("results/recal/unpaired/{pair_id}-T.bam" in unpair_cfg and
+         "results/cnv/unpaired/freec/{pair_id}/{pair_id}_config_freec.ini" in unpair_cfg,
+         "unpair_freec_config must consume the tumor-only BAM and write the unpaired config")
+    need("--input NC" not in unpair_cfg,
+         "unpair_freec_config must not pass a normal input")
+    unpair_cfg_sh = rules.get("unpair_freec_config", {}).get("shell", "")
+    need("--param forceGCcontentNormalization 1" in unpair_cfg_sh,
+         "unpair_freec_config must set forceGCcontentNormalization=1 for WES")
+    need("[ -s {output[0]} ]" in unpair_cfg_sh and
+         r"grep -q '^\\[control\\]'" in unpair_cfg_sh,
+         "unpair_freec_config must validate output and reject a [control] section")
+    unpair_call = rules.get("freec_call_unpaired", {}).get("block", "")
+    need("results/cnv/unpaired/freec/{pair_id}/{pair_id}_config_freec.ini" in
+         unpair_call and
+         "results/cnv/unpaired/freec/{pair_id}/{pair_id}-T.bam_CNVs" in unpair_call,
+         "freec_call_unpaired must consume the unpaired config and write unpaired outputs")
+    unpair_plot = rules.get("plot_freec_unpaired", {}).get("block", "")
+    need("results/cnv/unpaired/freec/{pair_id}/{pair_id}-T.bam_ratio.txt.png" in
+         unpair_plot,
+         "plot_freec_unpaired must declare the unpaired plot output")
+    all_unpair = rules.get("all_cnv_unpaired", {}).get("block", "")
+    need("results/cnv/unpaired/freec/{pair_id}/{pair_id}-T.bam_ratio.txt.png" in
+         all_unpair and "all_cnv_unpaired_{pair_id}.done" in all_unpair,
+         "all_cnv_unpaired must aggregate the unpaired freec plot")
+    freec_py = text_of("scripts/config_freec.py")
+    need("remove_section('control')" in freec_py,
+         "config_freec.py must remove [control] for tumor-only input")
+    need("forceGCcontentNormalization" in freec_py,
+         "config_freec.py must support forceGCcontentNormalization")
     return errs
 
 
@@ -1015,7 +1067,7 @@ def main():
     check_no_container_directives()
 
     # ---- metadata.json schema / scope -------------------------------------
-    check(len(rules) == 195, "expected 195 rule definitions, parsed %d" % len(rules))
+    check(len(rules) == 199, "expected 199 rule definitions, parsed %d" % len(rules))
     check("rating" not in meta,
           "metadata.json must not declare an effective rating (fleet derives it)")
     scope = meta.get("scope")

@@ -35,7 +35,6 @@ counterparts (see [fidelity.md](fidelity.md)).
 - **workflow/WGS/rules/rtm/paired/SV/svaba.smk** (1): `svaba_rename_tumor`
 - **workflow/WGS/rules/rtm/paired/VirusScan.smk** (1): `virusbreakend`
 - **workflow/WGS/rules/rtm/unpaired/CNV.smk** (1): `unpair_CNA_ASCAT_sc`
-- **workflow/WGS/rules/rtm/unpaired/CNV/freec.smk** (3): `freec_call_unpaired`, `plot_freec_unpaired`, `unpair_freec_config`
 - **workflow/WGS/rules/rtm/unpaired/DeepVariant.smk** (1): `deepvariant_call`
 - **workflow/WGS/rules/rtm/unpaired/SNV/deepvariant.smk** (2): `deepvariant_norm`, `unpaird_deepvariant_call`
 - **workflow/WGS/rules/rtm/unpaired/SV.smk** (2): `SV_unp_delly`, `delly_unp_filter`

@@ -483,7 +483,8 @@ All paths below are relative to
 │   ├── maf/unpaired/{pair_id}/           # tumor-only MAF tail (VEP gate)
 │   ├── mut/maf/{pair_id}/                # RNA vcf2maf MAFs + merge/{pair_id}.maf (VEP gate)
 │   ├── mut/{STAR,dedup,vcf}/             # RNA mapping/dedup/caller intermediates
-│   ├── cnv/paired/{freec,sequenza,exomedepth,ascat}/{pair_id}/  # CNV tool outputs (cnv_enabled=true)
+│   ├── cnv/paired/{freec,sequenza,exomedepth,ascat}/{pair_id}/  # paired CNV tool outputs (cnv_enabled=true)
+│   ├── cnv/unpaired/freec/{pair_id}/                            # tumor-only Control-FREEC outputs (cnv_enabled=true)
 │   ├── cnv/paired/{pair_id}/{pair_id}_{T,NC}cnv.bed             # CaVEMan empty CNV beds (default-on)
 │   ├── fusion/{pair_id}_arriba_fusion.{tsv,pdf}                 # RNA arriba (run_type=rna)
 │   ├── IG/TRUST4/{pair_id}_report.tsv                           # RNA TRUST4 (optional)
@@ -503,7 +504,7 @@ All paths below are relative to
 | CaVEMan (`CM_cnv`/`CM_call`/`CM_flag`/`CM_germ_flag` + germline norm/vcf2maf/merge) | **On by default**; needs `envs/caveman.post-deploy.sh` | Run post-deploy once, or pass `--arg skip_caveman=true` to skip it (merge uses `merge_paired_germ_maf_no_caveman`) |
 | BQSR (`recal_bqsr`) | Off | `--arg recal_bqsr=true` with `known_sites1/2` |
 | VEP / vcf2maf MAFs, MAF merge, mutation flagging, cancer report | **Off** (`vep_cache_ready=false`) | Stage the VEP cache and `--arg vep_cache_ready=true` (and `vep_data`, etc.) |
-| CNV subset (freec/sequenza/exomedepth/ASCAT) | Off | `--arg cnv_enabled=true` plus the CNV reference keys; paired only |
+| CNV subset (freec/sequenza/exomedepth/ASCAT) | Off | `--arg cnv_enabled=true` plus the CNV reference keys; paired pairs run the paired subset, tumor-only WES pairs run Control-FREEC (pair-level `wildcard.control` gate; WGS unpaired not wired) |
 | WGS callers/SV | Only with `run_type=wgs` | `--arg run_type=wgs` |
 | RNA fusion/expression (`arriba`, optional RSEM/kallisto/salmon/isofox/TRUST4) | Only with `run_type=rna` | `--arg run_type=rna` plus the matching index/reference keys |
 | RNA alternative splicing | Not ported | — |
@@ -514,9 +515,17 @@ closed on missing/empty outputs; CNA tools take an explicit
 
 ## CNV branch (opt-in) and fail-closed semantics
 
-The paired CNV subset is off by default (`cnv_enabled = false`). When
-enabled, all four tools (`freec`, `sequenza`, `exomedepth`, `ASCAT`) are
-**fail-closed**: real tool crashes, OOMs, missing inputs, malformed outputs
+The CNV subset is off by default (`cnv_enabled = false`). Paired pairs
+(`wildcard.control != ''`) run the paired subset and tumor-only WES
+pairs (`wildcard.control == ''`, `run_type=wes`) run tumor-only Control-FREEC
+(`unpair_freec_config` -> `freec_call_unpaired` -> `plot_freec_unpaired`,
+aggregated by `all_cnv_unpaired`); a tumor-only pair has no `[control]`
+section and uses `forceGCcontentNormalization=1` (upstream WES setting).
+WGS unpaired is intentionally not wired because the port has no WGS unpaired
+BAM producers, so WGS tumor-only pairs schedule no Control-FREEC rules.
+The other paired tools (`sequenza`, `exomedepth`, `ASCAT`) and unpaired
+purple remain paired-only/excluded respectively. When enabled, the portable
+tools (`freec`, `sequenza`, `exomedepth`, `ASCAT`) are **fail-closed**: real tool crashes, OOMs, missing inputs, malformed outputs
 and annotation errors exit nonzero and leave no "successful" empty/NA
 output. A legitimate zero-call success writes a valid header-only output
 (plus an explicit `*.zero_calls` sidecar for ExomeDepth) and no fallback
@@ -627,7 +636,7 @@ bash test/run_rna.sh  # RNA: validate + lint + default-plan and optional-stage d
 `test/run.sh` and `test/run_rna.sh` both require an **oxo-flow** binary on
 `PATH` (CI installs v0.38.0) or `OXO=/path/to/oxo-flow`; they fail with a clear
 message when it is missing. `test/run.sh` runs `python3 test/check_static.py`
-(offline static assertions: metadata scope matches the 195 rule names,
+(offline static assertions: metadata scope matches the 199 rule names,
 README prerequisites/output-tree/metadata consistency and internal anchors,
 guarded Manta/Strelka runDir cleanup, isofox memory headroom,
 per-rule Java scratch dirs, strict shell guards/validations,
@@ -648,8 +657,10 @@ boundaries:
   fixture fallback notes, failure injection, stale-note cleanup, invalid
   ASCAT gender/chroms, and missing-provenance rejection.
 - `test/test_cnv_shell.py` — executes the `freec_call_paired`/`plot_freec`
-  shells: real-failure fail-closed, explicit fixture fallback, zero-call
-  success, rerun/stale outputs and plot fallback/real paths.
+  and `freec_call_unpaired`/`plot_freec_unpaired` shells: real-failure
+  fail-closed, explicit fixture fallback, zero-call success, rerun/stale
+  outputs and plot fallback/real paths (unpaired outputs asserted under
+  `cnv/unpaired/freec`).
 - `test/test_shared_rules.py` — fresh-reference index staging (no writes beside
   inputs), staged BWA index + mapping/patch, staged `.fai` VarDict norm, target
   BED index once + read-only target use across concurrent pairs, executed
@@ -690,7 +701,9 @@ boundaries:
   numeric/output, failure and stale-output assertions.
 - `test/test_optional_shells.py` — executed opt-in `apply_base_quality_
   recalibration_*` (tumor/normal/unpaired, scratch-dir cleanup),
-  `sequenza_bam2seqz`/`sequenza_seqz_binning`, `freec_config`, all five MAF
+  `sequenza_bam2seqz`/`sequenza_seqz_binning`, `freec_config` and
+  `unpair_freec_config` (WES forceGC=1, no `[control]`, stale cleanup),
+  all five MAF
   merge shells (with failure/stale-output checks), and `run_cancer_report`
   (stub Rscript boundary, argument/numeric-output/failure/empty-output checks).
 - `test/test_static_guards.py` — mutation tests for every guard family in
@@ -705,7 +718,9 @@ boundaries:
   (never the exome target BED) and fail closed when it is missing; multi-pair
   aggregations are single-instance (no race) and tumor-only-only cohorts get a
   combined MultiQC filelist/report (executed shells); old ungated/exome/global-read/
-  paired-only aggregator logic mutations fail the guards.
+  paired-only aggregator logic mutations fail the guards; pair-level CNV
+  gates (`wildcard.control == ''` WES unpaired vs `!= ''` paired) and
+  tumor-only Control-FREEC config/script mutations fail the static guards.
 - `test/test_rna_rules.py` / `test/test_optional_rna.py` also exercise the
   default and optional RNA rule shells with stubs.
 - `test/env_pin_check.py` — offline check of every `envs/*.yaml`: exact
@@ -734,7 +749,7 @@ dry-runs. A full end-to-end cohort run is not performed in CI.
 | CaVEMan (`CM_*`) | Default-on; executed `CM_call`/`CM_flag`/`CM_germ_flag` rule shells, `CM_cnv` empty-bed output, and dry-run gate branches (default-on and `skip_caveman=true`) offline; requires `envs/caveman.post-deploy.sh` for an end-to-end run | On by default; opt out with `skip_caveman=true` |
 | VEP / vcf2maf / MAF / case report | Executed all 20 `vcf2maf_*` shells, all five MAF merge shells (`merge_paired_maf`, `merge_paired_germ_maf`, `merge_paired_germ_maf_no_caveman`, `merge_unpaired_maf`, `merge_rna_maf`) and `run_cancer_report` with stubs; dry-run gates executed for `vep_cache_ready=true` with/without `skip_caveman=true`; gated off at default | Enable with a real VEP cache and `vep_cache_ready=true` |
 | BQSR (`recal_bqsr=true`) | Rule shells executed offline (tumor/normal/unpaired) | Off by default; needs known-sites references |
-| CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline; fail-closed fallback only with explicit provenance for the mini fixture | Off by default; paired only |
+| CNV (`cnv_enabled=true`) | Executed fail-closed R/shell suites offline (paired subset + tumor-only WES Control-FREEC config/call/plot); fail-closed fallback only with explicit provenance for the mini fixture | Off by default; pair-level gates: paired subset vs tumor-only Control-FREEC; unpaired purple excluded |
 | Mutect2 PoN contract | Executed `test/test_pon_contract.py` across all four Mutect2 rules with stubs (no-PoN, `pon` fallback/precedence, `.tbi`/`.csi`, missing/empty/unindexed fail-fast, failure/headerless output) | PoN is user-supplied; the upstream PoN build chain is D-class excluded |
 | WGS (`run_type=wgs`) | Dry-run + executed WGS/SV rule-shell branches offline | Not part of the default WES path |
 | RNA (`run_type=rna`) | Dry-run default/optional stages + executed RNA rule-shell branches offline | RNA remains a draft; splicing excluded |

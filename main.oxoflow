@@ -273,7 +273,8 @@ path = "rules/rna/60_vcf2maf_merge.oxoflow"
 #   wes unpaired:   all_unpaired + VEP-gated all_unpaired_maf
 #   wgs:            all_sv (per-caller SV outputs; the jasmine merge needs
 #                   the upstream's custom jasminesv container)
-#   CNV:            all_cnv (cnv_enabled gate)
+#   CNV:            all_cnv (paired, cnv_enabled gate) +
+#                   all_cnv_unpaired (tumor-only WES Control-FREEC)
 # ---------------------------------------------------------------------------
 [[rules]]
 name = "all_vcf"
@@ -294,6 +295,15 @@ expand_inputs = [
 ]
 output = ["{config.output_dir}/{config.genome_version}/results/all_cnv_{pair_id}.done"]
 when = "config.cnv_enabled && ((config.run_type == 'wes' && wildcard.control != '') || (config.run_type == 'wgs' && wildcard.control != ''))"
+shell = "touch {output[0]}"
+
+[[rules]]
+name = "all_cnv_unpaired"
+expand_inputs = [
+    { pattern = "{config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}/{pair_id}-T.bam_ratio.txt.png", variables = {} }
+]
+output = ["{config.output_dir}/{config.genome_version}/results/all_cnv_unpaired_{pair_id}.done"]
+when = "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''"
 shell = "touch {output[0]}"
 
 [[rules]]
