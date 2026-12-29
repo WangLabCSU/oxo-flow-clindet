@@ -173,6 +173,7 @@ class FreecRuleTests(unittest.TestCase):
             self.assertTrue(p.exists())
         self.assertTrue(self.note.exists())
         self.assertIn("status=fixture_fallback", self.note.read_text())
+        self.assertIn("error=degenerate-mini-fixture", self.note.read_text())
         # A later real success clears the stale fallback note.
         proc_ok = self._run_freec("success_data", fallback=True)
         self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
@@ -207,6 +208,7 @@ class FreecRuleTests(unittest.TestCase):
             self.assertTrue(p.exists())
         self.assertTrue(self.note.exists())
         self.assertIn("status=fixture_fallback", self.note.read_text())
+        self.assertIn("error=known-error-signature", self.note.read_text())
         # Unknown real error remains fail-closed even with flag enabled.
         proc_bad = self._run_freec("fail_segv", fallback=True)
         self.assertNotEqual(proc_bad.returncode, 0)

@@ -99,8 +99,10 @@ signature (handled by the new explicit fallback classifier); the paired calls
 hit a Control-FREEC segmentation fault and took the pre-existing log-signature
 fallback, both under `cnv_fixture_fallback=true`. A real `makeGraph2.0.R` plot
 was verified directly on a synthetic baseline ratio in the 11.6b environment.
-Fallback provenance notes were asserted and stale outputs/plots were cleared
-across reruns.
+Fallback provenance notes were asserted (including the actual trigger:
+`error=degenerate-mini-fixture` for the exit-0 ratio signature versus
+`error=known-error-signature` for the log-signature path), and stale
+outputs/plots were cleared across reruns.
 
 ## Issue #9 gated-branch audit (2026-12-28)
 

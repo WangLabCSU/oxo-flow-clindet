@@ -132,7 +132,12 @@ if [ "{config.cnv_fixture_fallback}" = "true" ] && { grep -Eqi "$FALLBACK_RE" "$
     mv -f "$SCRATCH/ratio.txt" {output[0]}
     mv -f "$SCRATCH/info.txt" {output[1]}
     mv -f "$SCRATCH/cnvs.txt" {output[2]}
-    printf 'tool=Control-FREEC\nstatus=fixture_fallback\nerror=degenerate-mini-fixture\n' > "$NOTE"
+    if [ "$degenerate" -eq 1 ]; then
+        FB_ERROR=degenerate-mini-fixture
+    else
+        FB_ERROR=known-error-signature
+    fi
+    printf 'tool=Control-FREEC\nstatus=fixture_fallback\nerror=%s\n' "$FB_ERROR" > "$NOTE"
     exit 0
 fi
 rm -f {output[0]} {output[1]} {output[2]}
@@ -284,7 +289,12 @@ if [ "{config.cnv_fixture_fallback}" = "true" ] && { grep -Eqi "$FALLBACK_RE" "$
     mv -f "$SCRATCH/ratio.txt" {output[0]}
     mv -f "$SCRATCH/info.txt" {output[1]}
     mv -f "$SCRATCH/cnvs.txt" {output[2]}
-    printf 'tool=Control-FREEC\nstatus=fixture_fallback\nerror=degenerate-mini-fixture\n' > "$NOTE"
+    if [ "$degenerate" -eq 1 ]; then
+        FB_ERROR=degenerate-mini-fixture
+    else
+        FB_ERROR=known-error-signature
+    fi
+    printf 'tool=Control-FREEC\nstatus=fixture_fallback\nerror=%s\n' "$FB_ERROR" > "$NOTE"
     exit 0
 fi
 rm -f {output[0]} {output[1]} {output[2]}

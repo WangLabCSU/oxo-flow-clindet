@@ -975,6 +975,18 @@ class StaticGuardMutationTests(unittest.TestCase):
                     self.assertTrue(any(
                         ("%s must require a plottable ratio baseline" % name) in e
                         for e in errs), errs)
+        for name in ("freec_call_paired", "freec_call_unpaired"):
+            with self.subTest(rule=name, mutation="fallback-trigger-note"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace("FB_ERROR=known-error-signature",
+                                     "FB_ERROR=degenerate-mini-fixture")
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must record the actual fixture-fallback trigger" % name) in e
+                    for e in errs), errs)
         for name in ("plot_freec", "plot_freec_unpaired"):
             for mutation, old, new in (
                     ("plot-failure-guard",
