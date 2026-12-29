@@ -914,6 +914,31 @@ class StaticGuardMutationTests(unittest.TestCase):
                 self.assertTrue(any(
                     ("%s must accept legitimate zero-byte CNVs" % name) in e
                     for e in errs), errs)
+            for old, new in (
+                    ('if (h == "medianratio") mr = i', 'if (h == "x") mr = i'),
+                    ('if (!mr || !cn)', 'if (0)')):
+                with self.subTest(rule=name, mutation=old):
+                    rules = copy.deepcopy(check_static.parse_rules())
+                    sh = rules[name]["shell"]
+                    mutated = sh.replace(old, new)
+                    self.assertNotEqual(mutated, sh, name)
+                    rules[name]["shell"] = mutated
+                    errs = check_static.audit_guard_errors(rules)
+                    self.assertTrue(any(
+                        ("%s must require a plottable ratio baseline" % name) in e
+                        for e in errs), errs)
+        for name in ("plot_freec", "plot_freec_unpaired"):
+            with self.subTest(rule=name, mutation="plot-failure-cleanup"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace('if ! Rscript "$MAKEGRAPH"',
+                                     'Rscript "$MAKEGRAPH"')
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must remove partial/stale output when makeGraph2.0.R fails" % name) in e
+                    for e in errs), errs)
         with self.subTest(mutation="freec-env-pin"):
             src = check_static.ROOT.joinpath("envs/freec.yaml").read_text()
             errs = check_static.audit_guard_errors(
@@ -1237,6 +1262,17 @@ class StaticGuardMutationTests(unittest.TestCase):
             errs = check_static.audit_guard_errors(
                 self.rules, files={"scripts/merge_maf.R": mutated})
             self.assertTrue(any(needle in e for e in errs), errs)
+        for old, new in (
+                ("skip = skip_lines", "skip = 0L"),
+                ("first_data_line <- which(!is_comment)[1L]",
+                 "first_data_line <- 1L")):
+            mutated = src.replace(old, new)
+            self.assertNotEqual(mutated, src, old)
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/merge_maf.R": mutated})
+            self.assertTrue(any(
+                "scripts/merge_maf.R must skip leading # comment lines before fread" in e
+                for e in errs), errs)
         errs = check_static.audit_guard_errors(
             self.rules, files={"scripts/merge_maf.R":
                                src.replace("library(stringr)",

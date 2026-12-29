@@ -669,7 +669,8 @@
       "tests": [
         "test/test_cnv_shell.py::test_fixture_fallback_requires_flag_and_known_signature",
         "test/test_cnv_shell.py::test_real_failures_fail_closed_and_clear_stale_outputs",
-        "test/test_cnv_shell.py::test_success_and_legitimate_zero_calls_are_explicit"
+        "test/test_cnv_shell.py::test_success_and_legitimate_zero_calls_are_explicit",
+        "test/test_cnv_shell.py::test_degenerate_ratio_output_fails_closed_or_explicit_fallback"
       ]
     },
     "freec_call_unpaired": {
@@ -679,7 +680,8 @@
         "test/test_cnv_shell.py::test_fixture_fallback_requires_flag_and_known_signature",
         "test/test_cnv_shell.py::test_real_failures_fail_closed_and_clear_stale_outputs",
         "test/test_cnv_shell.py::test_success_and_legitimate_zero_calls_are_explicit",
-        "test/test_cnv_shell.py::test_unpaired_outputs_live_under_tumor_only_directory"
+        "test/test_cnv_shell.py::test_unpaired_outputs_live_under_tumor_only_directory",
+        "test/test_cnv_shell.py::test_degenerate_ratio_output_fails_closed_or_explicit_fallback"
       ]
     },
     "freec_config": {

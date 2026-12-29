@@ -832,6 +832,14 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s must accept legitimate zero-byte CNVs while requiring a header for non-empty CNVs" % name)
         need("[ -s {output[2]} ] && grep -qim1 'chromosome' {output[2]}" not in sh,
              "%s must not reject legitimate zero-byte CNVs" % name)
+        need('if (h == "medianratio") mr = i' in sh and
+             'if (!mr || !cn)' in sh and 'ratio_baseline' in sh and
+             'ratio_baseline" -eq 0' in sh and "degenerate=1" in sh,
+             "%s must require a plottable ratio baseline and flag degenerate ratio output" % name)
+    for name in ("plot_freec", "plot_freec_unpaired"):
+        sh = rules.get(name, {}).get("shell", "")
+        need('if ! Rscript "$MAKEGRAPH"' in sh and 'LOG2_PNG="${PLOT_PNG%.png}.log2.png"' in sh,
+             "%s must remove partial/stale output when makeGraph2.0.R fails" % name)
     freec_env = text_of("envs/freec.yaml")
     need("bioconda::control-freec=11.6b=hde5307d_3" in freec_env,
          "envs/freec.yaml must pin Control-FREEC 11.6b (ships makeGraph2.0.R used by plot_freec)")
@@ -1035,6 +1043,10 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "required_columns <- c(" in merge_maf and
          "missing_columns" in merge_maf,
          "scripts/merge_maf.R must publish a validated header-only MAF for zero-row inputs")
+    need("leading_lines <- readLines(" in merge_maf and
+         "which(!is_comment)[1L]" in merge_maf and
+         "skip = skip_lines" in merge_maf,
+         "scripts/merge_maf.R must skip leading # comment lines before fread")
     need("library(tidyverse)" not in merge_maf,
          "scripts/merge_maf.R must not load unused tidyverse")
     # ---- WGS SV gated chain + site-config annotations --------------------

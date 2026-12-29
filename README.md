@@ -531,14 +531,20 @@ The other paired tools (`sequenza`, `exomedepth`, `ASCAT`) and unpaired
 purple remain paired-only/excluded respectively. When enabled, the portable
 tools (`freec`, `sequenza`, `exomedepth`, `ASCAT`) are **fail-closed**: real tool crashes, OOMs, missing inputs, malformed outputs
 and annotation errors exit nonzero and leave no "successful" empty/NA
-output. A legitimate zero-call success writes a valid header-only output
+output. A legitimate Control-FREEC zero-call success has a plottable ratio
+baseline window (`0.8 < MedianRatio < 1.2`, `CopyNumber > 0`) with a
+header-only or 0-byte CNVs file; other tools write a valid header-only output
 (plus an explicit `*.zero_calls` sidecar for ExomeDepth) and no fallback
 note. The documented degenerate-mini-fixture fallbacks require BOTH
-`--arg cnv_fixture_fallback=true` and a known fixture error signature; they
-write explicit `*.fixture_fallback` sidecars (and ASCAT's purity/ploidy TSV
-is rejected without provenance when `ascat.bc` is NULL). Fresh runs clear
-stale outputs and notes before writing atomically (temp + rename), so a
-later successful rerun removes an old fallback note and plot stub.
+`--arg cnv_fixture_fallback=true` and a known fixture error signature
+(including Control-FREEC's exit-0 ratio with data rows but no plottable
+baseline and 0-byte CNVs); they write explicit `*.fixture_fallback` sidecars
+(and ASCAT's purity/ploidy TSV is rejected without provenance when
+`ascat.bc` is NULL). Control-FREEC 11.6b ships `makeGraph2.0.R` for the real
+plot path; plot rules clear partial/stale PNG and `.log2.png` artifacts on
+failure. Fresh runs clear stale outputs and notes before writing atomically
+(temp + rename), so a later successful rerun removes an old fallback note
+and plot stub.
 
 ASCAT configuration is explicit and validated in `scripts/ascat.R`:
 `ascat_gender` (`XX` or `XY`) and `ascat_chroms` (comma-separated positive
@@ -734,6 +740,11 @@ boundaries:
   cleanup, numeric metric assertions), with rerun/stale replacement,
   preflight missing BAM index/reference index/BED failures, tool-failure
   diagnostics, malformed-output rejection, and read-only input checks.
+- `test/test_merge_maf.py` — executes all five MAF merge rules with real
+  Rscript through `scripts/smk.R`: `#version` comment-prefixed header-only
+  inputs (validated union header-only output, deterministic rerun, downstream
+  split), all five rules' numeric duplicate/filter/sample assertions, and
+  malformed/comment-only/empty/missing-input fail-closed stale cleanup.
 - `test/test_split_maf.py` — executes the real `split_maf_snp_indel` shell
   and upstream `scripts/split_maf.R` with local Rscript (plus stub-Rscript
   missing/empty-output cases): comment-preserving SNP/indel split numeric

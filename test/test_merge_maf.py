@@ -61,10 +61,11 @@ class MafMergeRealRscriptTests(unittest.TestCase):
                               "results/mut/maf/mini/merge/mini.maf"),
         }
 
-    def write_maf(self, name, rows, header=MAF_HEADER):
+    def write_maf(self, name, rows, header=MAF_HEADER,
+                  comment="#version 2.4"):
         p = self.in_dir / name
         p.parent.mkdir(parents=True, exist_ok=True)
-        text = "\t".join(header) + "\n"
+        text = ((comment + "\n") if comment else "") + "\t".join(header) + "\n"
         if rows:
             text += "\n".join(rows) + "\n"
         p.write_text(text)
@@ -191,6 +192,16 @@ class MafMergeRealRscriptTests(unittest.TestCase):
         self.assertNotEqual(proc_bad.returncode, 0)
         self.assertFalse(out.exists())
         self.assertIn("missing required columns", proc_bad.stderr)
+        # Comment-only input (no column header) and an empty file both fail
+        # closed instead of publishing an unusable or stale MAF.
+        for name, text in (("comment-only.vcf.maf", "#version 2.4\n"),
+                           ("empty.vcf.maf", "")):
+            bad_hdr = self.in_dir / name
+            bad_hdr.write_text(text)
+            out.write_text("stale\n")
+            proc_hdr = self.run_rule("merge_paired_maf", [bad_hdr])
+            self.assertNotEqual(proc_hdr.returncode, 0, name)
+            self.assertFalse(out.exists(), name)
         # Missing input file fails closed and clears any stale output.
         out.write_text("stale\n")
         missing = self.in_dir / "does-not-exist.vcf.maf"

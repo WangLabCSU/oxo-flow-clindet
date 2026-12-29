@@ -16,7 +16,21 @@ index_name <- c("Chromosome", "Start_Position", "End_Position", "Reference_Allel
 final.tmp <- NULL
 for(caller_file in callers_vcf) {
   caller <- file_path_sans_ext(file_path_sans_ext(basename(caller_file)))
-  dat <- data.table::fread(caller_file, data.table = FALSE)
+  # vcf2maf writes a leading "#version 2.4" metadata line before the column
+  # header. The headerless-parsed file otherwise yields a one-column frame and
+  # silently drops every caller (live VEP failure). Skip only leading comment
+  # lines so the real header is read; empty/headerless inputs fail closed.
+  leading_lines <- readLines(caller_file, n = 1000L, warn = FALSE)
+  if (length(leading_lines) == 0L) {
+    stop("merge_maf.R: input MAF is empty: ", caller_file)
+  }
+  is_comment <- grepl("^#", leading_lines)
+  first_data_line <- which(!is_comment)[1L]
+  if (is.na(first_data_line)) {
+    stop("merge_maf.R: input MAF has no column header: ", caller_file)
+  }
+  skip_lines <- first_data_line - 1L
+  dat <- data.table::fread(caller_file, data.table = FALSE, skip = skip_lines)
   input_columns <- union(input_columns, colnames(dat))
   if ("Fusion" %in% colnames(dat)) {
     dat <- dat[,-which(colnames(dat) %in% c("Fusion", "Method", "Frame", "CONSENSUS"))]
