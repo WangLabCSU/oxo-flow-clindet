@@ -368,6 +368,7 @@ class RnaNonStarRuleTests(BaseRnaRuleTest):
         # mutect2_call PON branch on/off
         out = self.tmp / "mutect2_pon.vcf"
         pon = self.make_input("in/pon.vcf")
+        self.make_input("in/pon.vcf.tbi", "tbi\n")
         for pon_val, expect in ((str(pon), True), ("", False)):
             with self.subTest(wes_pon=bool(pon_val)):
                 log = self.tmp / "mutect2_pon.jsonl"

@@ -274,15 +274,22 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
-description = "gatk Mutect2 whole-genome (upstream WGS mutect2 — no --intervals, -pon from WGS_PON which is empty in the mini config)"
+description = "gatk Mutect2 whole-genome (upstream WGS mutect2 — no --intervals, -pon from config.wgs_pon else config.pon; configured PoN must exist and be tabix-indexed; --germline-resource from config.mutect2_germline_vcf)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2_wgs.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
 rm -f {output[0]}
-if [ -n "{config.wgs_pon}" ]; then PON_ARG="-pon {config.wgs_pon}"; else PON_ARG=""; fi
+PON_FILE="{config.wgs_pon}"
+if [ -z "$PON_FILE" ]; then PON_FILE="{config.pon}"; fi
+PON_ARG=""
+if [ -n "$PON_FILE" ]; then
+    [ -f "$PON_FILE" ] && [ -s "$PON_FILE" ] || { echo "ERROR: configured Mutect2 PoN is missing or empty: $PON_FILE" >&2; exit 1; }
+    [ -f "$PON_FILE.tbi" ] || [ -f "$PON_FILE.csi" ] || { echo "ERROR: configured Mutect2 PoN is not tabix-indexed (.tbi/.csi): $PON_FILE" >&2; exit 1; }
+    PON_ARG="-pon $PON_FILE"
+fi
 gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf}
-[ -s {output[0]} ] || { echo "ERROR: mutect2_wgs produced no output: {output[0]}" >&2; exit 1; }"""
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { rm -f {output[0]}; echo "ERROR: mutect2_wgs produced no VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 

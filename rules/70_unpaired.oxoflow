@@ -14,9 +14,10 @@
 # vcf}/unpaired/{pair_id}-T.* exactly as upstream.
 #
 # Upstream gotchas handled here:
-#   - unpaired_mutect2_call: upstream passes -pon from WES_PON (empty string
-#     in the hg38_chr21 mini config would break gatk) — conditional -pon
-#     like the paired port.
+#   - unpaired_mutect2_call: upstream passes -pon from WES_PON (empty in the
+#     hg38_chr21 mini config); the port resolves WES_PON/config.wes_pon
+#     with config.pon fallback, omits -pon when empty, and fails fast on a
+#     missing/empty/unindexed configured PoN (see README PoN contract).
 #   - varscan2_merge_unpaired: upstream does bgzip -k + tabix + concat +
 #     reheader; kept verbatim (bgzip -k overwrites existing .gz silently —
 #     guard with rm -f like the lofreq port).
@@ -181,12 +182,22 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/unpaired/{pair_id}/Mutect2_raw.vcf" ]
 resources = { threads = 10 }
-description = "gatk Mutect2 tumor-only (-pon only when a PON is configured; upstream hardcodes -pon WES_PON which is empty in the mini config)"
+description = "gatk Mutect2 tumor-only (-pon from config.wes_pon else config.pon; configured PoN must exist and be tabix-indexed; upstream hardcodes -pon WES_PON which is empty in the mini config; --germline-resource from config.mutect2_germline_vcf)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/unpaired_mutect2_call.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {input.germ_vcf} --intervals {input.bed}"""
+rm -f {output[0]}
+PON_FILE="{config.wes_pon}"
+if [ -z "$PON_FILE" ]; then PON_FILE="{config.pon}"; fi
+PON_ARG=""
+if [ -n "$PON_FILE" ]; then
+    [ -f "$PON_FILE" ] && [ -s "$PON_FILE" ] || { echo "ERROR: configured Mutect2 PoN is missing or empty: $PON_FILE" >&2; exit 1; }
+    [ -f "$PON_FILE.tbi" ] || [ -f "$PON_FILE.csi" ] || { echo "ERROR: configured Mutect2 PoN is not tabix-indexed (.tbi/.csi): $PON_FILE" >&2; exit 1; }
+    PON_ARG="-pon $PON_FILE"
+fi
+gatk Mutect2 -R {input.ref} --native-pair-hmm-threads {threads} -I {input.Tum} -O {output[0]} $PON_ARG --germline-resource {input.germ_vcf} --intervals {input.bed}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { rm -f {output[0]}; echo "ERROR: unpaired_mutect2_call produced no VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 

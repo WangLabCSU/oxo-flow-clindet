@@ -270,12 +270,22 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/vcf/paired/{pair_id}/Mutect2.vcf" ]
 resources = { threads = 10 }
-description = "GATK Mutect2 joint tumor+normal (-pon only when a PON is configured)"
+description = "GATK Mutect2 joint tumor+normal (-pon from config.wes_pon else config.pon; configured PoN must exist and be tabix-indexed; --germline-resource from config.mutect2_germline_vcf)"
 shell = """set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/mutect2.{pair_id}.XXXXXX") || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 export _JAVA_OPTIONS="-Djava.io.tmpdir=$SCRATCH"
-if [ -n "{config.wes_pon}" ]; then PON_ARG="-pon {config.wes_pon}"; else PON_ARG=""; fi && gatk Mutect2 -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}"""
+rm -f {output[0]}
+PON_FILE="{config.wes_pon}"
+if [ -z "$PON_FILE" ]; then PON_FILE="{config.pon}"; fi
+PON_ARG=""
+if [ -n "$PON_FILE" ]; then
+    [ -f "$PON_FILE" ] && [ -s "$PON_FILE" ] || { echo "ERROR: configured Mutect2 PoN is missing or empty: $PON_FILE" >&2; exit 1; }
+    [ -f "$PON_FILE.tbi" ] || [ -f "$PON_FILE.csi" ] || { echo "ERROR: configured Mutect2 PoN is not tabix-indexed (.tbi/.csi): $PON_FILE" >&2; exit 1; }
+    PON_ARG="-pon $PON_FILE"
+fi
+gatk Mutect2 -R {config.output_dir}/{config.genome_version}/results/ref/reference/reference.fa --native-pair-hmm-threads {threads} -I {input.Tum} -I {input.NC} -O {output[0]} -normal {pair_id}_NC $PON_ARG --germline-resource {config.mutect2_germline_vcf} --intervals {config.target_bed}
+[ -s {output[0]} ] && grep -q '^#CHROM' {output[0]} || { rm -f {output[0]}; echo "ERROR: mutect2 produced no VCF: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
 conda = "envs/gatk4.yaml"
 

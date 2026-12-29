@@ -746,6 +746,31 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s lacks explicit fixture-fallback gating" % tool_script)
         need("atomic_save" in text or "atomic_write" in text,
              "%s lacks atomic output publication" % tool_script)
+
+    # ---- issue #17: Mutect2 PoN consumption contract ----------------------
+    for key in ("wes_pon", "wgs_pon", "pon"):
+        need(re.search(r'(?m)^%s\s*=\s*""\s*$' % key, main_text),
+             "main.oxoflow must define PoN key %s" % key)
+    pon_rules = {
+        "mutect2": "wes_pon",
+        "unpaired_mutect2_call": "wes_pon",
+        "mutect2_wgs": "wgs_pon",
+        "mutect2_call": "wes_pon",
+    }
+    for name, key in pon_rules.items():
+        sh = rules.get(name, {}).get("shell", "")
+        need('PON_FILE="{config.%s}"' % key in sh,
+             "%s must resolve config.%s as PoN" % (name, key))
+        need('PON_FILE="{config.pon}"' in sh,
+             "%s must fall back to config.pon when %s is empty" % (name, key))
+        need('[ -f "$PON_FILE" ] && [ -s "$PON_FILE" ]' in sh,
+             "%s must fail fast on missing/empty configured PoN" % name)
+        need('.tbi' in sh and '.csi' in sh,
+             "%s must require a tabix/csi index for a configured PoN" % name)
+        need('--germline-resource' in sh,
+             "%s must always pass --germline-resource" % name)
+        need('rm -f {output[0]}' in sh and "grep -q '^#CHROM'" in sh,
+             "%s must clear stale outputs and fail closed on headerless VCF" % name)
     return errs
 
 

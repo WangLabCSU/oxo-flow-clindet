@@ -4,7 +4,7 @@ These upstream families are excluded from the oxo-flow-clindet port;
 see [fidelity.md](fidelity.md) for what is ported and
 [excluded_rules.md](excluded_rules.md) for individual rule names.
 
-- **Mutect2 PoN build chain (M2_CSPN/pon_GB/pon_facetsCH/call_variants_pon)** (`workflow/WGS/rules/rtm/paired/SNV/Mutect2_pon.smk`/`workflow/WES/rules/rtm/paired/SNV/Mutect2_pon.smk`): `M2_CSPN`, `M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `call_variants_pon`, `mutect2`, `pon_GB`
+- **Mutect2 PoN build chain (M2_CSPN/pon_GB/pon_facetsCH/call_variants_pon)** (`workflow/WGS/rules/rtm/paired/SNV/Mutect2_pon.smk`/`workflow/WES/rules/rtm/paired/SNV/Mutect2_pon.smk`, `pon_facetsCH` in WES/WGS `CNV/facets.smk`): `M2_CSPN`, `M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `call_variants_pon`, `mutect2`, `pon_GB` — **D-class excluded: needs the excluded FACETS family** (snp-pileup/FACETS container inputs and a facility GenomicsDB workspace). The portable surface is a user-supplied tabix-indexed PoN VCF via `config.pon`/`config.wes_pon`/`config.wgs_pon`; see README `Mutect2 panel of normals (PoN)`
 - **BIC-seq2** (`workflow/WES/rules/rtm/paired/CNV/bicseq2.smk`/`workflow/WGS/rules/rtm/paired/CNV/bicseq.smk`): `bicseq`, `bicseq2_norm`, `bicseq2_samtools_normal`, `bicseq2_samtools_tumor`, `bicseq2_seg`
 - **esvee** (`workflow/WGS/rules/rtm/paired/SV/esvee.smk`): `esvee_prep`
 - **lumpy** (`workflow/WGS/rules/rtm/paired/SV/lumpy.smk`): `extract_lumpy_evidence`, `lumpy_call_paired`, `lumpy_svtyper_paired`
