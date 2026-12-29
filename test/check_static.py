@@ -557,6 +557,36 @@ def audit_guard_errors(rules, files=None, main_text=None):
     need("{config.known_sites1}" in known_idx_block and
          "{config.known_sites2}" in known_idx_block,
          "known_sites_index inputs must come from config.known_sites1/2")
+    # Symlink/realpath rules must validate inputs themselves: GNU realpath
+    # resolves a missing final component and ln then succeeds with a dangling
+    # link, so an unguarded shell can exit 0 without publishing a usable file.
+    symlink_inputs = {
+        "reference_index": ("{input.ref}", "{input.dict}"),
+        "known_sites_index": ("{input.known_1}", "{input.known_2}"),
+        "recal_link_normal": ("{input.bam}", "{input.bai}"),
+        "recal_link_tumor": ("{input.bam}", "{input.bai}"),
+        "recal_link_tumor_unpaired": ("{input.bam}", "{input.bai}"),
+        "link_bam": ("{input.bam}", "{input.bai}"),
+    }
+    symlink_outputs = {
+        "reference_index": ("{output[0]}", "{output[1]}", "{output[2]}"),
+        "known_sites_index": ("{output[0]}", "{output[1]}", "{output[2]}",
+                              "{output[3]}"),
+        "recal_link_normal": ("{output.bam}", "{output.bai}"),
+        "recal_link_tumor": ("{output.bam}", "{output.bai}"),
+        "recal_link_tumor_unpaired": ("{output.bam}", "{output.bai}"),
+        "link_bam": ("{output.bam}", "{output.bai}"),
+    }
+    for name, placeholders in symlink_inputs.items():
+        sh = rules.get(name, {}).get("shell", "")
+        need("missing or empty input" in sh and
+             all(("[ -s %s ]" % p) in sh for p in placeholders),
+             "%s must fail closed on missing/empty inputs before realpath" % name)
+        need(re.search(r'ln -sf?n? "\$\(realpath ', sh) is not None and
+             re.search(r'ln -sf?n? \$\(realpath ', sh) is None,
+             "%s must quote realpath paths when linking" % name)
+        need(all(("[ -s %s ]" % o) in sh for o in symlink_outputs[name]),
+             "%s must verify linked/staged outputs are non-empty (follow symlinks)" % name)
     for name in ("recalibrate_base_qualities_tumor",
                  "recalibrate_base_qualities_normal",
                  "recalibrate_base_qualities_tumor_unpaired"):
@@ -746,6 +776,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s lacks explicit fixture-fallback gating" % tool_script)
         need("atomic_save" in text or "atomic_write" in text,
              "%s lacks atomic output publication" % tool_script)
+    need("all\\\\.equal\\\\(allele_data" in text_of("scripts/ascat.R"),
+         "scripts/ascat.R must recognize the live ASCAT allele/tumour position consistency fixture signature")
 
     # ---- issue #17: Mutect2 PoN consumption contract ----------------------
     for key in ("wes_pon", "wgs_pon", "pon"):
@@ -823,6 +855,26 @@ def audit_guard_errors(rules, files=None, main_text=None):
          "config_freec.py must remove [control] for tumor-only input")
     need("forceGCcontentNormalization" in freec_py,
          "config_freec.py must support forceGCcontentNormalization")
+    for name in ("freec_call_paired", "freec_call_unpaired"):
+        sh = rules.get(name, {}).get("shell", "")
+        need("[ -f {output[2]} ]" in sh and
+             "{ [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }" in sh,
+             "%s must accept legitimate zero-byte CNVs while requiring a header for non-empty CNVs" % name)
+        need("[ -s {output[2]} ] && grep -qim1 'chromosome' {output[2]}" not in sh,
+             "%s must not reject legitimate zero-byte CNVs" % name)
+        need('if (h == "medianratio") mr = i' in sh and
+             'if (!mr || !cn)' in sh and 'ratio_baseline' in sh and
+             'ratio_baseline" -eq 0' in sh and "degenerate=1" in sh,
+             "%s must require a plottable ratio baseline and flag degenerate ratio output" % name)
+    for name in ("plot_freec", "plot_freec_unpaired"):
+        sh = rules.get(name, {}).get("shell", "")
+        need(re.search(r'if ! Rscript "\$MAKEGRAPH"[^\n]*then\s+'
+                       r'rm -f "\$PLOT_PNG" "\$LOG2_PNG"', sh) is not None and
+             'LOG2_PNG="${PLOT_PNG%.png}.log2.png"' in sh,
+             "%s must remove partial/stale output when makeGraph2.0.R fails" % name)
+    freec_env = text_of("envs/freec.yaml")
+    need("bioconda::control-freec=11.6b=hde5307d_3" in freec_env,
+         "envs/freec.yaml must pin Control-FREEC 11.6b (ships makeGraph2.0.R used by plot_freec)")
     # ---- issue #16: WGS paired LUMPY + SVTyper port ------------------------
     lumpy_rules = ("extract_lumpy_evidence_tumor",
                    "extract_lumpy_evidence_normal",
@@ -1018,6 +1070,19 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "split_maf_snp_indel must exit nonzero on validation failure")
         need("singularity" not in b.lower() and "docker" not in b.lower(),
              "split_maf_snp_indel must not use container directives")
+    merge_maf = text_of("scripts/merge_maf.R")
+    need("is.null(final.tmp) || nrow(final.tmp) == 0L" in merge_maf and
+         "required_merge_columns <- c(" in merge_maf and
+         "missing_columns" in merge_maf and
+         "setdiff(required_merge_columns, colnames(dat))" in merge_maf and
+         "input MAF is missing required columns" in merge_maf,
+         "scripts/merge_maf.R must publish a validated header-only MAF for zero-row inputs")
+    need("leading_lines <- readLines(" in merge_maf and
+         "which(!is_comment)[1L]" in merge_maf and
+         "skip = skip_lines" in merge_maf,
+         "scripts/merge_maf.R must skip leading # comment lines before fread")
+    need("library(tidyverse)" not in merge_maf,
+         "scripts/merge_maf.R must not load unused tidyverse")
     # ---- WGS SV gated chain + site-config annotations --------------------
     # The CNV/SV gated branch audit (issue #9) requires every ported gated
     # SV rule to be rerun-safe and fail-closed, not just gate-checked.

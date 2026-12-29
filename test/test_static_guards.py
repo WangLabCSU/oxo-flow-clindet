@@ -425,6 +425,54 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.rules["CNA_ASCAT"]["shell"] = "Rscript scripts/smk.R --script scripts/ascat.R\n"
         self.assert_caught("CNA_ASCAT must pass explicit fixture_fallback")
 
+    def test_symlink_rules_fail_closed_input_guard_is_caught(self):
+        for name in ("reference_index", "known_sites_index",
+                     "recal_link_normal", "recal_link_tumor",
+                     "recal_link_tumor_unpaired", "link_bam"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = re.sub(
+                    r"^\[ -s \{input\.[^\n]+\n", "", rules[name]["shell"],
+                    count=1, flags=re.M)
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must fail closed on missing/empty inputs" % name) in e
+                    for e in errs), errs)
+
+    def test_symlink_rules_quoted_realpath_guard_is_caught(self):
+        for name in ("reference_index", "known_sites_index",
+                     "recal_link_normal", "recal_link_tumor",
+                     "recal_link_tumor_unpaired", "link_bam"):
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["shell"] = rules[name]["shell"].replace(
+                    '"$(realpath', "$(realpath")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must quote realpath paths when linking" % name) in e
+                    for e in errs), errs)
+
+    def test_symlink_rules_output_postcheck_guard_is_caught(self):
+        targets = {
+            "reference_index": "[ -s {output[0]} ]",
+            "known_sites_index": "[ -s {output[2]} ]",
+            "recal_link_normal": "[ -s {output.bam} ]",
+            "recal_link_tumor": "[ -s {output.bam} ]",
+            "recal_link_tumor_unpaired": "[ -s {output.bam} ]",
+            "link_bam": "[ -s {output.bam} ]",
+        }
+        for name, target in targets.items():
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace(target, target.replace("-s ", "-L ", 1))
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must verify linked/staged outputs are non-empty"
+                     % name) in e for e in errs), errs)
+
 
 
     def test_lazy_samtools_faidx_is_caught(self):
@@ -901,6 +949,69 @@ class StaticGuardMutationTests(unittest.TestCase):
                                    src.replace("remove_section('control')", "pass")})
             self.assertTrue(any("config_freec.py must remove [control]" in e
                                 for e in errs), errs)
+        for name in ("freec_call_paired", "freec_call_unpaired"):
+            with self.subTest(rule=name, mutation="reject-empty-cnvs"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace(
+                    "{ [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }",
+                    "grep -qim1 'chromosome' {output[2]}")
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must accept legitimate zero-byte CNVs" % name) in e
+                    for e in errs), errs)
+            for old, new in (
+                    ('if (h == "medianratio") mr = i', 'if (h == "x") mr = i'),
+                    ('if (!mr || !cn)', 'if (0)')):
+                with self.subTest(rule=name, mutation=old):
+                    rules = copy.deepcopy(check_static.parse_rules())
+                    sh = rules[name]["shell"]
+                    mutated = sh.replace(old, new)
+                    self.assertNotEqual(mutated, sh, name)
+                    rules[name]["shell"] = mutated
+                    errs = check_static.audit_guard_errors(rules)
+                    self.assertTrue(any(
+                        ("%s must require a plottable ratio baseline" % name) in e
+                        for e in errs), errs)
+        for name in ("plot_freec", "plot_freec_unpaired"):
+            for mutation, old, new in (
+                    ("plot-failure-guard",
+                     'if ! Rscript "$MAKEGRAPH"', 'Rscript "$MAKEGRAPH"'),
+                    ("plot-failure-cleanup",
+                     'if ! Rscript "$MAKEGRAPH" {input.ratio}; then\n'
+                     '        rm -f "$PLOT_PNG" "$LOG2_PNG"\n',
+                     'if ! Rscript "$MAKEGRAPH" {input.ratio}; then\n')):
+                with self.subTest(rule=name, mutation=mutation):
+                    rules = copy.deepcopy(check_static.parse_rules())
+                    sh = rules[name]["shell"]
+                    mutated = sh.replace(old, new)
+                    self.assertNotEqual(mutated, sh, name)
+                    rules[name]["shell"] = mutated
+                    errs = check_static.audit_guard_errors(rules)
+                    self.assertTrue(any(
+                        ("%s must remove partial/stale output when makeGraph2.0.R fails" % name) in e
+                        for e in errs), errs)
+        with self.subTest(mutation="freec-env-pin"):
+            src = check_static.ROOT.joinpath("envs/freec.yaml").read_text()
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"envs/freec.yaml":
+                                   src.replace("11.6b=hde5307d_3",
+                                               "11.6=hdbdd923_3")})
+            self.assertTrue(any(
+                "envs/freec.yaml must pin Control-FREEC 11.6b" in e
+                for e in errs), errs)
+        with self.subTest(mutation="ascat-live-signature"):
+            src = check_static.ROOT.joinpath("scripts/ascat.R").read_text()
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/ascat.R":
+                                   src.replace('"all\\\\.equal\\\\(allele_data",',
+                                               '"dropped-pattern",')})
+            self.assertTrue(any(
+                "scripts/ascat.R must recognize the live ASCAT allele/tumour position consistency fixture signature" in e
+                for e in errs), errs)
+
     def test_lumpy_port_guards_are_caught(self):
         lumpy_rules = ("extract_lumpy_evidence_tumor",
                        "extract_lumpy_evidence_normal",
@@ -1190,6 +1301,40 @@ class StaticGuardMutationTests(unittest.TestCase):
         errs = check_static.audit_guard_errors(rules)
         self.assertTrue(any(
             "split_maf_snp_indel must exit nonzero on validation failure" in e
+            for e in errs), errs)
+
+    def test_merge_maf_zero_row_guard_is_caught(self):
+        src = check_static.ROOT.joinpath("scripts/merge_maf.R").read_text()
+        needle = ("scripts/merge_maf.R must publish a validated header-only "
+                  "MAF for zero-row inputs")
+        for old, new in (
+                ("is.null(final.tmp) || nrow(final.tmp) == 0L", "TRUE"),
+                ("required_merge_columns <- c(", "unused_columns <- c("),
+                ("missing_columns", "unused_missing"),
+                ("input MAF is missing required columns",
+                 "input MAF has a problem")):
+            mutated = src.replace(old, new)
+            self.assertNotEqual(mutated, src, old)
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/merge_maf.R": mutated})
+            self.assertTrue(any(needle in e for e in errs), errs)
+        for old, new in (
+                ("skip = skip_lines", "skip = 0L"),
+                ("first_data_line <- which(!is_comment)[1L]",
+                 "first_data_line <- 1L")):
+            mutated = src.replace(old, new)
+            self.assertNotEqual(mutated, src, old)
+            errs = check_static.audit_guard_errors(
+                self.rules, files={"scripts/merge_maf.R": mutated})
+            self.assertTrue(any(
+                "scripts/merge_maf.R must skip leading # comment lines before fread" in e
+                for e in errs), errs)
+        errs = check_static.audit_guard_errors(
+            self.rules, files={"scripts/merge_maf.R":
+                               src.replace("library(stringr)",
+                                           "library(tidyverse)\nlibrary(stringr)")})
+        self.assertTrue(any(
+            "scripts/merge_maf.R must not load unused tidyverse" in e
             for e in errs), errs)
 
     def test_gated_branch_audit_contract_is_caught(self):

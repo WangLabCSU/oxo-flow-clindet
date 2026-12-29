@@ -265,6 +265,42 @@ class ReferenceIndexTests(unittest.TestCase):
             self.assertFalse(Path(p).exists())
         self.assertEqual(snapshot_dir(self.ref_dir), self.ref_snap)
 
+    def test_reference_index_missing_or_empty_input_fails_closed(self):
+        outs = [
+            str(self.ref_out / "reference.fa"),
+            str(self.ref_out / "reference.fa.fai"),
+            str(self.ref_out / "reference.dict"),
+        ]
+        self.ref_out.mkdir(parents=True, exist_ok=True)
+        empty_dict = self.tmp / "empty.dict"
+        empty_dict.write_text("")
+        empty_ref = self.tmp / "empty.fa"
+        empty_ref.write_text("")
+        missing_ref = self.tmp / "missing.fa"
+        missing_dict = self.tmp / "missing.dict"
+        cases = (
+            ("missing_ref", {"ref": str(missing_ref), "dict": str(self.dict)}),
+            ("empty_ref", {"ref": str(empty_ref), "dict": str(self.dict)}),
+            ("missing_dict", {"ref": str(self.ref), "dict": str(missing_dict)}),
+            ("empty_dict", {"ref": str(self.ref), "dict": str(empty_dict)}),
+        )
+        for label, inputs in cases:
+            with self.subTest(case=label):
+                for p in outs:
+                    Path(p).write_text("stale\n")
+                shell, _ = rule_harness.render_rule(
+                    self.rules, "reference_index",
+                    config={"output_dir": str(self.out),
+                            "genome_version": self.genome},
+                    inputs=inputs, outputs=outs)
+                proc = rule_harness.run_shell(shell, cwd=ROOT,
+                                              stub_bin=self.stub)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("missing or empty input", proc.stderr)
+                for p in outs:
+                    self.assertFalse(os.path.lexists(p), p)
+        self.assertEqual(snapshot_dir(self.ref_dir), self.ref_snap)
+
     def test_bwa_index_and_map_rules_consume_staged_index(self):
         # Build staged reference through the real reference_index shell.
         proc, outs = self._render_ref()
@@ -936,6 +972,43 @@ sys.exit(0)
         self.assertNotEqual(proc_fail.returncode, 0)
         for p in self.outputs:
             self.assertFalse(p.exists())
+        self.assertEqual(snapshot_dir(self.ks_dir), self.snap)
+
+    def test_known_sites_missing_or_empty_input_fails_closed(self):
+        self.outputs[0].parent.mkdir(parents=True, exist_ok=True)
+        empty = self.tmp / "empty.vcf.gz"
+        empty.write_bytes(b"")
+        empty2 = self.tmp / "empty2.vcf.gz"
+        empty2.write_bytes(b"")
+        missing1 = self.tmp / "missing1.vcf.gz"
+        missing2 = self.tmp / "missing2.vcf.gz"
+        cases = (
+            ("missing_known_1", {"known_1": str(missing1),
+                                 "known_2": str(self.ks2)}),
+            ("empty_known_1", {"known_1": str(empty),
+                               "known_2": str(self.ks2)}),
+            ("missing_known_2", {"known_1": str(self.ks1),
+                                 "known_2": str(missing2)}),
+            ("empty_known_2", {"known_1": str(self.ks1),
+                               "known_2": str(empty2)}),
+        )
+        for label, inputs in cases:
+            with self.subTest(case=label):
+                for p in self.outputs:
+                    p.write_text("stale\n")
+                shell, _ = rule_harness.render_rule(
+                    self.rules, "known_sites_index",
+                    config={"output_dir": str(self.out),
+                            "genome_version": self.genome},
+                    inputs=inputs,
+                    outputs=[str(p) for p in self.outputs],
+                )
+                proc = rule_harness.run_shell(shell, cwd=ROOT,
+                                              stub_bin=self.stub)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("missing or empty input", proc.stderr)
+                for p in self.outputs:
+                    self.assertFalse(os.path.lexists(str(p)), p)
         self.assertEqual(snapshot_dir(self.ks_dir), self.snap)
 
     def test_bqsr_rules_execute_using_staged_known_sites(self):

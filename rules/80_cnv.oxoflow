@@ -82,14 +82,49 @@ rm -f {output[0]} {output[1]} {output[2]} "$NOTE"
 rc=0
 freec -conf {input[0]} >"$SCRATCH/freec.log" 2>&1 || rc=$?
 valid=0
-if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && grep -qim1 'chromosome' {output[0]} && grep -qim1 'chromosome' {output[2]}; then
-    valid=1
+degenerate=0
+ratio_baseline=0
+ratio_rows=0
+cnv_rows=0
+if [ -f {output[0]} ]; then
+    ratio_baseline=$(awk -F'\t' '
+      NR == 1 {
+        for (i = 1; i <= NF; i++) {
+          h = tolower($i)
+          if (h == "medianratio") mr = i
+          if (h == "copynumber") cn = i
+        }
+        next
+      }
+      mr && cn && $mr ~ /^[-+]?[0-9]*[.]?[0-9]+([eE][-+]?[0-9]+)?$/ && $cn ~ /^[-+]?[0-9]*[.]?[0-9]+([eE][-+]?[0-9]+)?$/ {
+        if (($mr + 0) > 0.8 && ($mr + 0) < 1.2 && ($cn + 0) > 0) ok = 1
+      }
+      END { if (!mr || !cn) { print 2; exit } print ok + 0 }
+    ' {output[0]} 2>/dev/null || echo 0)
+    ratio_rows=$(awk -F'\t' 'NR > 1 && NF > 1 { n++ } END { print n + 0 }' {output[0]} 2>/dev/null || echo 0)
+fi
+if [ -f {output[2]} ] && [ -s {output[2]} ]; then
+    cnv_rows=$(awk -F'\t' 'NR > 1 && NF > 1 { n++ } END { print n + 0 }' {output[2]} 2>/dev/null || echo 0)
+fi
+# Control-FREEC legitimately writes a 0-byte CNVs file when it calls no CNVs;
+# accept that zero-call output when ratio has a plottable baseline window
+# (0.8 < MedianRatio < 1.2 and CopyNumber > 0; makeGraph2.0.R needs this to
+# infer ploidy). Headerless non-empty CNVs still fail closed.
+if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -f {output[2]} ] && grep -qim1 'chromosome' {output[0]} && { [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }; then
+    if [ "$ratio_baseline" -eq 1 ]; then
+        valid=1
+    elif [ "$ratio_baseline" -eq 0 ] && [ "$ratio_rows" -gt 0 ] && [ "$cnv_rows" -eq 0 ]; then
+        # Exit 0 but ratio has data rows and no plottable baseline (the live
+        # 11.6b mini fixture writes MedianRatio=-1/CopyNumber=-1 and 0-byte
+        # CNVs): a documented degenerate-mini-fixture output signature.
+        degenerate=1
+    fi
 fi
 if [ "$valid" -eq 1 ]; then
     exit 0
 fi
 FALLBACK_RE='Error in EM => unable to calculate normalized profile|zero reads in windows with the GC-content|unable to calculate normalized profile'
-if [ "{config.cnv_fixture_fallback}" = "true" ] && grep -Eqi "$FALLBACK_RE" "$SCRATCH/freec.log"; then
+if [ "{config.cnv_fixture_fallback}" = "true" ] && { grep -Eqi "$FALLBACK_RE" "$SCRATCH/freec.log" || [ "$degenerate" -eq 1 ]; }; then
     echo "Control-FREEC mini-fixture fallback (explicit cnv_fixture_fallback=true, degenerate synthetic data) — writing stub outputs" >&2
     printf 'chromosome\tstart\tend\tratio\tMedianRatio\tCopyNumber\tBAF\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > "$SCRATCH/ratio.txt"
     printf 'min_depth_per_bin=NA\n' > "$SCRATCH/info.txt"
@@ -101,7 +136,11 @@ if [ "{config.cnv_fixture_fallback}" = "true" ] && grep -Eqi "$FALLBACK_RE" "$SC
     exit 0
 fi
 rm -f {output[0]} {output[1]} {output[2]}
-echo "ERROR: Control-FREEC failed for {pair_id} (exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+if [ "$degenerate" -eq 1 ]; then
+    echo "ERROR: Control-FREEC produced a degenerate ratio output for {pair_id} (no valid baseline window; exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+else
+    echo "ERROR: Control-FREEC failed for {pair_id} (exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+fi
 tail -n 40 "$SCRATCH/freec.log" >&2 || true
 exit 1"""
 [rules.environment]
@@ -120,7 +159,9 @@ shell = """set -euo pipefail
 PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/paired/freec/{pair_id}
 NOTE="$PAIR_DIR/.freec_fallback_note"
 mkdir -p "$PAIR_DIR"
-rm -f {output[0]}
+PLOT_PNG="{output[0]}"
+LOG2_PNG="${PLOT_PNG%.png}.log2.png"
+rm -f "$PLOT_PNG" "$LOG2_PNG"
 if [ -f "$NOTE" ]; then
     grep -q '^status=fixture_fallback$' "$NOTE" || { echo "ERROR: malformed freec fallback note: $NOTE" >&2; exit 1; }
     echo "plot_freec: explicit freec mini-fixture fallback — stub png" >&2
@@ -129,8 +170,12 @@ if [ -f "$NOTE" ]; then
 else
     MAKEGRAPH=$(find "$(dirname "$(dirname "$(which freec)")")" -name "makeGraph2.0.R" -print -quit 2>/dev/null || true)
     [ -n "$MAKEGRAPH" ] || { echo "ERROR: plot_freec: makeGraph2.0.R not found in the control-freec share dir" >&2; exit 1; }
-    Rscript "$MAKEGRAPH" {input.ratio}
-    [ -s {output[0]} ] || { echo "ERROR: plot_freec produced no plot: {output[0]}" >&2; exit 1; }
+    if ! Rscript "$MAKEGRAPH" {input.ratio}; then
+        rm -f "$PLOT_PNG" "$LOG2_PNG"
+        echo "ERROR: plot_freec: makeGraph2.0.R failed for {input.ratio}" >&2
+        exit 1
+    fi
+    [ -s "$PLOT_PNG" ] || { echo "ERROR: plot_freec produced no plot: {output[0]}" >&2; rm -f "$PLOT_PNG" "$LOG2_PNG"; exit 1; }
 fi"""
 [rules.environment]
 conda = "envs/freec.yaml"
@@ -189,14 +234,49 @@ rm -f {output[0]} {output[1]} {output[2]} "$NOTE"
 rc=0
 freec -conf {input[0]} >"$SCRATCH/freec.log" 2>&1 || rc=$?
 valid=0
-if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && grep -qim1 'chromosome' {output[0]} && grep -qim1 'chromosome' {output[2]}; then
-    valid=1
+degenerate=0
+ratio_baseline=0
+ratio_rows=0
+cnv_rows=0
+if [ -f {output[0]} ]; then
+    ratio_baseline=$(awk -F'\t' '
+      NR == 1 {
+        for (i = 1; i <= NF; i++) {
+          h = tolower($i)
+          if (h == "medianratio") mr = i
+          if (h == "copynumber") cn = i
+        }
+        next
+      }
+      mr && cn && $mr ~ /^[-+]?[0-9]*[.]?[0-9]+([eE][-+]?[0-9]+)?$/ && $cn ~ /^[-+]?[0-9]*[.]?[0-9]+([eE][-+]?[0-9]+)?$/ {
+        if (($mr + 0) > 0.8 && ($mr + 0) < 1.2 && ($cn + 0) > 0) ok = 1
+      }
+      END { if (!mr || !cn) { print 2; exit } print ok + 0 }
+    ' {output[0]} 2>/dev/null || echo 0)
+    ratio_rows=$(awk -F'\t' 'NR > 1 && NF > 1 { n++ } END { print n + 0 }' {output[0]} 2>/dev/null || echo 0)
+fi
+if [ -f {output[2]} ] && [ -s {output[2]} ]; then
+    cnv_rows=$(awk -F'\t' 'NR > 1 && NF > 1 { n++ } END { print n + 0 }' {output[2]} 2>/dev/null || echo 0)
+fi
+# Control-FREEC legitimately writes a 0-byte CNVs file when it calls no CNVs;
+# accept that zero-call output when ratio has a plottable baseline window
+# (0.8 < MedianRatio < 1.2 and CopyNumber > 0; makeGraph2.0.R needs this to
+# infer ploidy). Headerless non-empty CNVs still fail closed.
+if [ "$rc" -eq 0 ] && [ -s {output[0]} ] && [ -s {output[1]} ] && [ -f {output[2]} ] && grep -qim1 'chromosome' {output[0]} && { [ ! -s {output[2]} ] || grep -qim1 'chromosome' {output[2]}; }; then
+    if [ "$ratio_baseline" -eq 1 ]; then
+        valid=1
+    elif [ "$ratio_baseline" -eq 0 ] && [ "$ratio_rows" -gt 0 ] && [ "$cnv_rows" -eq 0 ]; then
+        # Exit 0 but ratio has data rows and no plottable baseline (the live
+        # 11.6b mini fixture writes MedianRatio=-1/CopyNumber=-1 and 0-byte
+        # CNVs): a documented degenerate-mini-fixture output signature.
+        degenerate=1
+    fi
 fi
 if [ "$valid" -eq 1 ]; then
     exit 0
 fi
 FALLBACK_RE='Error in EM => unable to calculate normalized profile|zero reads in windows with the GC-content|unable to calculate normalized profile'
-if [ "{config.cnv_fixture_fallback}" = "true" ] && grep -Eqi "$FALLBACK_RE" "$SCRATCH/freec.log"; then
+if [ "{config.cnv_fixture_fallback}" = "true" ] && { grep -Eqi "$FALLBACK_RE" "$SCRATCH/freec.log" || [ "$degenerate" -eq 1 ]; }; then
     echo "Control-FREEC mini-fixture fallback (explicit cnv_fixture_fallback=true, degenerate synthetic data) — writing stub outputs" >&2
     printf 'chromosome\tstart\tend\tratio\tMedianRatio\tCopyNumber\tBAF\tGenotype\tUncertainty\tWilcoxonRankSumTestPvalue\tKolmogorovSmirnovPvalue\n' > "$SCRATCH/ratio.txt"
     printf 'min_depth_per_bin=NA\n' > "$SCRATCH/info.txt"
@@ -208,7 +288,11 @@ if [ "{config.cnv_fixture_fallback}" = "true" ] && grep -Eqi "$FALLBACK_RE" "$SC
     exit 0
 fi
 rm -f {output[0]} {output[1]} {output[2]}
-echo "ERROR: Control-FREEC failed for {pair_id} (exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+if [ "$degenerate" -eq 1 ]; then
+    echo "ERROR: Control-FREEC produced a degenerate ratio output for {pair_id} (no valid baseline window; exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+else
+    echo "ERROR: Control-FREEC failed for {pair_id} (exit=$rc); no outputs written. Set cnv_fixture_fallback=true only for the documented degenerate mini fixture." >&2
+fi
 tail -n 40 "$SCRATCH/freec.log" >&2 || true
 exit 1"""
 [rules.environment]
@@ -227,7 +311,9 @@ shell = """set -euo pipefail
 PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}
 NOTE="$PAIR_DIR/.freec_fallback_note"
 mkdir -p "$PAIR_DIR"
-rm -f {output[0]}
+PLOT_PNG="{output[0]}"
+LOG2_PNG="${PLOT_PNG%.png}.log2.png"
+rm -f "$PLOT_PNG" "$LOG2_PNG"
 if [ -f "$NOTE" ]; then
     grep -q '^status=fixture_fallback$' "$NOTE" || { echo "ERROR: malformed freec fallback note: $NOTE" >&2; exit 1; }
     echo "plot_freec_unpaired: explicit freec mini-fixture fallback — stub png" >&2
@@ -236,8 +322,12 @@ if [ -f "$NOTE" ]; then
 else
     MAKEGRAPH=$(find "$(dirname "$(dirname "$(which freec)")")" -name "makeGraph2.0.R" -print -quit 2>/dev/null || true)
     [ -n "$MAKEGRAPH" ] || { echo "ERROR: plot_freec_unpaired: makeGraph2.0.R not found in the control-freec share dir" >&2; exit 1; }
-    Rscript "$MAKEGRAPH" {input.ratio}
-    [ -s {output[0]} ] || { echo "ERROR: plot_freec_unpaired produced no plot: {output[0]}" >&2; exit 1; }
+    if ! Rscript "$MAKEGRAPH" {input.ratio}; then
+        rm -f "$PLOT_PNG" "$LOG2_PNG"
+        echo "ERROR: plot_freec_unpaired: makeGraph2.0.R failed for {input.ratio}" >&2
+        exit 1
+    fi
+    [ -s "$PLOT_PNG" ] || { echo "ERROR: plot_freec_unpaired produced no plot: {output[0]}" >&2; rm -f "$PLOT_PNG" "$LOG2_PNG"; exit 1; }
 fi"""
 [rules.environment]
 conda = "envs/freec.yaml"

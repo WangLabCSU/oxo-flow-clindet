@@ -894,6 +894,30 @@ class PlanStaticRuleTests(unittest.TestCase):
         proc = self.run_rule("link_bam", inputs, bad, mkdir_outputs=False)
         self.assertNotEqual(proc.returncode, 0)
 
+        # Missing/empty inputs fail closed and clear stale outputs.
+        Path(out_bam).write_text("stale\n")
+        Path(out_bai).write_text("stale\n")
+        empty_bam = self.tmp / "empty.bam"
+        empty_bam.write_text("")
+        empty_bai = self.tmp / "empty.bam.bai"
+        empty_bai.write_text("")
+        for label, inputs_m in (
+            ("missing_bam", {"bam": str(self.tmp / "missing.bam"),
+                             "bai": str(bai)}),
+            ("empty_bam", {"bam": str(empty_bam), "bai": str(bai)}),
+            ("missing_bai", {"bam": str(bam),
+                             "bai": str(self.tmp / "missing.bam.bai")}),
+            ("empty_bai", {"bam": str(bam), "bai": str(empty_bai)}),
+        ):
+            with self.subTest(input_case=label):
+                Path(out_bam).write_text("stale\n")
+                Path(out_bai).write_text("stale\n")
+                proc = self.run_rule("link_bam", inputs_m, outputs)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("missing or empty input", proc.stderr)
+                self.assertFalse(os.path.lexists(out_bam))
+                self.assertFalse(os.path.lexists(out_bai))
+
     def test_muse_sump_wgs_args_missing_binary_rerun_and_failure(self):
         inp = self.make_input("in/mini.MuSE.txt", "chr21\t10\tA\tG\n")
         dbsnp = self.make_input("in/dbsnp.vcf.gz", "dbsnp\n")

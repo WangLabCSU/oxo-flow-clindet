@@ -150,6 +150,7 @@ ASCAT_FIXTURE_PATTERNS <- c(
   "aspcf",
   "convergence",
   "position.*count|count.*position|consisten",
+  "all\\.equal\\(allele_data",
   "non-numeric argument",
   "subscript out of bounds",
   "no rows|empty (data|table)|zero (rows|loci|positions|bins)",

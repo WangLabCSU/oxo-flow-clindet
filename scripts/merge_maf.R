@@ -1,7 +1,6 @@
 library(stringr)
 library(data.table)
 library(tools)
-library(tidyverse)
 input_maf_dir <- snakemake@params[['dir']]
 output_merge_maf <- snakemake@output[['maf']]
 output_filter_merge_maf <- snakemake@output[['filter_maf']]
@@ -12,11 +11,38 @@ callers_vcf <- snakemake@input[['maf1']]
 callers_vcf <- callers_vcf[!str_detect(callers_vcf,'strelkasomatic.vcf.maf')]
 
 final <- NULL
+input_columns <- character(0)
 index_name <- c("Chromosome", "Start_Position", "End_Position", "Reference_Allele", "Tumor_Seq_Allele2")
+# Columns the merge implementation reads (including the secondary/supporting
+# ones used by the annotation filters). Validate every input header before
+# filtering so an incomplete non-empty MAF cannot silently become a "zero
+# variant" file (str_detect/filter on a missing column returns length 0 and
+# sum(fil1 | fil2) == 0 used to skip the caller).
+required_merge_columns <- c(
+  "Chromosome", "Start_Position", "End_Position", "Reference_Allele",
+  "Tumor_Seq_Allele2", "Variant_Type", "Variant_Classification",
+  "all_effects", "FILTER", "AF", "t_depth", "t_alt_count", "n_depth",
+  "n_alt_count"
+)
 final.tmp <- NULL
 for(caller_file in callers_vcf) {
   caller <- file_path_sans_ext(file_path_sans_ext(basename(caller_file)))
-  dat <- data.table::fread(caller_file, data.table = FALSE)
+  # vcf2maf writes a leading "#version 2.4" metadata line before the column
+  # header. The headerless-parsed file otherwise yields a one-column frame and
+  # silently drops every caller (live VEP failure). Skip only leading comment
+  # lines so the real header is read; empty/headerless inputs fail closed.
+  leading_lines <- readLines(caller_file, n = 1000L, warn = FALSE)
+  if (length(leading_lines) == 0L) {
+    stop("merge_maf.R: input MAF is empty: ", caller_file)
+  }
+  is_comment <- grepl("^#", leading_lines)
+  first_data_line <- which(!is_comment)[1L]
+  if (is.na(first_data_line)) {
+    stop("merge_maf.R: input MAF has no column header: ", caller_file)
+  }
+  skip_lines <- first_data_line - 1L
+  dat <- data.table::fread(caller_file, data.table = FALSE, skip = skip_lines)
+  input_columns <- union(input_columns, colnames(dat))
   if ("Fusion" %in% colnames(dat)) {
     dat <- dat[,-which(colnames(dat) %in% c("Fusion", "Method", "Frame", "CONSENSUS"))]
   }
@@ -29,7 +55,14 @@ for(caller_file in callers_vcf) {
     dat <- dat[,-c(i, i2)]
   }
   
-  if (!"Chromosome" %in% colnames(dat)) next
+  missing_columns <- setdiff(required_merge_columns, colnames(dat))
+  if (!any(c("gnomAD_AF", "gnomADe_AF") %in% colnames(dat))) {
+    missing_columns <- c(missing_columns, "gnomAD_AF|gnomADe_AF")
+  }
+  if (length(missing_columns) > 0) {
+    stop("merge_maf.R: input MAF is missing required columns (", caller_file, "): ",
+         paste(missing_columns, collapse = ", "))
+  }
   if (nrow(dat) == 0) next
   dat$caller <- caller
   dat$t_vaf <- as.numeric(dat$t_alt_count) / as.numeric(dat$t_depth)
@@ -74,6 +107,31 @@ for(caller_file in callers_vcf) {
   }
   final.tmp <- final.tmp[!duplicated(final.tmp[,index_name]),]
   final.tmp$Tumor_Sample_Barcode <- sample_name
+}
+if (is.null(final.tmp) || nrow(final.tmp) == 0L) {
+  # Legitimate zero-variant cohort: every caller MAF was header-only (or all
+  # rows were filtered out). Publish a header-only merged MAF using the union
+  # of the input headers plus the derived merge columns, instead of crashing
+  # on NULL/invalid fwrite input. Downstream flag/split/report rules handle a
+  # zero-row MAF explicitly.
+  missing_columns <- setdiff(required_merge_columns, input_columns)
+  if (!any(c("gnomAD_AF", "gnomADe_AF") %in% input_columns)) {
+    missing_columns <- c(missing_columns, "gnomAD_AF|gnomADe_AF")
+  }
+  if (length(missing_columns) > 0) {
+    stop("merge_maf.R: zero-variant input MAFs are missing required columns: ",
+         paste(missing_columns, collapse = ", "))
+  }
+  cols <- unique(c(input_columns, "caller", "FILTER", "t_vaf", "n_vaf",
+                   "Tumor_Sample_Barcode"))
+  final.tmp <- as.data.frame(
+    setNames(lapply(cols, function(x) character(0)), cols),
+    stringsAsFactors = FALSE, check.names = FALSE
+  )
+  dir.create(dirname(output_merge_maf), recursive = TRUE, showWarnings = FALSE)
+  data.table::fwrite(final.tmp, output_merge_maf, sep = "\t",
+                     row.names = FALSE, quote = FALSE)
+  quit(save = "no", status = 0)
 }
 vaf <- final.tmp$t_vaf
 vaf2 <- final.tmp$n_vaf

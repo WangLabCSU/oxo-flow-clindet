@@ -151,7 +151,10 @@ Key executed evidence for the #9 SV/CNV area:
   with package-level stubs and asserts fail-closed/fallback provenance,
   rerun cleanup and numeric table values; `test/test_cnv_shell.py`
   executes the paired and tumor-only `freec_call_*`/`plot_freec*` branches
-  with fail-closed/rerun checks; `test/test_optional_shells.py` executes
+  with fail-closed/rerun checks (including 0-byte CNVs and the live 11.6b
+  degenerate-ratio signature); `test/test_merge_maf.py` executes all five
+  MAF merge rules with real Rscript over `#version`-prefixed header-only and
+  numeric inputs; `test/test_optional_shells.py` executes
   `freec_config`, `unpair_freec_config`, `sequenza_bam2seqz`,
   `sequenza_seqz_binning`.
 - `test/test_lumpy.py` (8 tests) executes the paired WGS LUMPY+SVTyper

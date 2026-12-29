@@ -9,7 +9,7 @@ dependencies:
   # Pinned to exact channel::name=version=build from a conda dry-run
   # solve over the declared channels; direct dependencies first.
   # Direct dependencies (exact builds)
-  - bioconda::control-freec=11.6=hdbdd923_3
+  - bioconda::control-freec=11.6b=hde5307d_3
   - bioconda::sambamba=1.0.1=he614052_4
   # Full transitive closure (exact builds)
   - conda-forge::_openmp_mutex=4.5=20_gnu

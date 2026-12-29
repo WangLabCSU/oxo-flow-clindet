@@ -1522,28 +1522,38 @@ class SimpleProcessTests(HistoricalBase):
                     self.assertFalse((ro_dir / "out.bam").exists())
                 finally:
                     os.chmod(str(ro_dir), 0o755)
-                # Missing-input honesty check: the current shell has no
-                # fail-closed input guard (realpath failure is inside inline
-                # command substitution, so set -e does not stop ln -sfn of an
-                # empty source). Run in an isolated cwd so the stray
-                # (dangling) ln symlink cannot leak into the repo, and assert
-                # no usable output is published at the declared path.
+                # Missing/empty input must fail closed without publishing
+                # outputs (GNU realpath resolves a missing final component,
+                # so the rule shell must validate inputs itself).
                 miss_bam = self.tmp / ("miss-%s.bam" % rule)
                 miss_bai = self.tmp / ("miss-%s.bai" % rule)
+                empty_bam = self.tmp / ("empty-%s.bam" % rule)
+                empty_bam.write_text("")
+                empty_bai = self.tmp / ("empty-%s.bai" % rule)
+                empty_bai.write_text("")
                 miss_cwd = self.tmp / ("miss-cwd-" + rule)
                 miss_cwd.mkdir()
-                shell_m = self.render(
-                    rule, inputs={"bam": str(miss_bam), "bai": str(miss_bai)},
-                    outputs={"bam": str(self.tmp / ("m-%s.bam" % rule)),
-                             "bai": str(self.tmp / ("m-%s.bai" % rule))})
-                proc_m = rule_harness.run_shell(shell_m, cwd=str(miss_cwd),
-                                                stub_bin=self.stub)
                 m_bam = self.tmp / ("m-%s.bam" % rule)
-                usable = (m_bam.exists() and m_bam.is_file() and
-                          m_bam.stat().st_size > 0)
-                self.assertFalse(usable,
-                                 "missing input must not yield a usable output")
-                self.assertIn("No such file or directory", proc_m.stderr)
+                m_bai = self.tmp / ("m-%s.bai" % rule)
+                valid_bam, valid_bai = inputs["bam"], inputs["bai"]
+                for label, inputs_m in (
+                    ("missing_bam", {"bam": str(miss_bam), "bai": valid_bai}),
+                    ("empty_bam", {"bam": str(empty_bam), "bai": valid_bai}),
+                    ("missing_bai", {"bam": valid_bam, "bai": str(miss_bai)}),
+                    ("empty_bai", {"bam": valid_bam, "bai": str(empty_bai)}),
+                ):
+                    with self.subTest(rule=rule, input_case=label):
+                        Path(m_bam).write_text("stale\n")
+                        Path(m_bai).write_text("stale\n")
+                        shell_m = self.render(
+                            rule, inputs=inputs_m,
+                            outputs={"bam": str(m_bam), "bai": str(m_bai)})
+                        proc_m = rule_harness.run_shell(
+                            shell_m, cwd=str(miss_cwd), stub_bin=self.stub)
+                        self.assertNotEqual(proc_m.returncode, 0)
+                        self.assertIn("missing or empty input", proc_m.stderr)
+                        self.assertFalse(os.path.lexists(str(m_bam)))
+                        self.assertFalse(os.path.lexists(str(m_bai)))
 
 
 class BcftoolsVcfTests(HistoricalBase):
@@ -2628,8 +2638,6 @@ class MutationSensitivityTests(HistoricalBase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(self.vcf_positions(vout), [10, 30],
                          "mutant expression keeps LowQual pos30")
-        self.assertNotEqual([10, 30], [10, 20],
-                            "expected FILTER=PASS result differs from mutant")
         proc_ok = self.run_rule("vcf_norm_Mutect2", inputs=inputs,
                                 outputs=[vout], env={"STUB_BCF_LOG": str(log)})
         self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)

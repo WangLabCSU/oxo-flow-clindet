@@ -223,6 +223,25 @@ class CnvRTests(unittest.TestCase):
         self.assertTrue(rdata.exists())
         self.assertTrue(note.exists())
         self.assertIn("status=fixture_fallback", note.read_text())
+        # Live degenerate-mini-fixture signature observed on the bench host:
+        # ASCAT's positional consistency check (all.equal on allele/tumour
+        # position columns) must take the explicit fallback path, and still
+        # fail closed when the flag is off.
+        live_rdata = self.tmp / "ascat_live_fixture.rdata"
+        live_note = Path(str(live_rdata) + ".fixture_fallback")
+        proc_live_off = run_smk(
+            "ascat.R", ascat_args(self.tmp, live_rdata, fb="false"),
+            "fail_fixture_allele_positions")
+        self.assertNotEqual(proc_live_off.returncode, 0)
+        self.assertFalse(live_rdata.exists())
+        self.assertFalse(live_note.exists())
+        proc_live_on = run_smk(
+            "ascat.R", ascat_args(self.tmp, live_rdata, fb="TRUE"),
+            "fail_fixture_allele_positions")
+        self.assertEqual(proc_live_on.returncode, 0, proc_live_on.stderr)
+        self.assertTrue(live_rdata.exists())
+        self.assertTrue(live_note.exists())
+        self.assertIn("all.equal(allele_data", live_note.read_text())
         tsv = self.tmp / "pp.tsv"
         # Malformed fallback provenance status must be rejected by ascat_pp.
         good_note = note.read_text()
