@@ -1081,18 +1081,20 @@ def audit_guard_errors(rules, files=None, main_text=None):
             '-ge 2', 'mv "$TMP_OUT" {output[0]}'],
         "SV_delly_filter_somatic": [
             "set -euo pipefail", "TMP_OUT={output[0]}.tmp.bcf",
-            "rm -f {output[0]}", "[ -s {input.samples} ]",
+            "rm -f {output[0]}", "[ -s {input.bcf} ]",
+            "[ -s {input.samples} ]",
             "delly filter -p -f somatic -a 0.05",
             '-o "$TMP_OUT"', "[ -s \"$TMP_OUT\" ]",
             'mv "$TMP_OUT" {output[0]}'],
         "SV_delly_to_vcf": [
             "set -euo pipefail", "TMP_OUT={output[0]}.tmp.vcf",
-            "rm -f {output[0]}", "bcftools index -f {input[0]}",
+            "rm -f {output[0]}", "[ -s {input[0]} ]",
+            "bcftools index -f {input[0]}",
             'bcftools view -f PASS -O v -o "$TMP_OUT" {input[0]}',
             "grep -q '^#CHROM'", 'mv "$TMP_OUT" {output[0]}'],
         "delly_filter": [
             "set -euo pipefail", "TMP_OUT={output[0]}.tmp.vcf",
-            "rm -f {output[0]}",
+            "rm -f {output[0]}", "[ -s {input[0]} ]",
             'bcftools filter -i \'FILTER="PASS"\' -o "$TMP_OUT" {input[0]}',
             "grep -q '^#CHROM'", 'mv "$TMP_OUT" {output[0]}'],
     }

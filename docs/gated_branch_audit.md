@@ -25,7 +25,7 @@ uses three evidence levels:
    dry-run plan with its gate enabled, but no executed shell test in
    this tree; listed explicitly so this is not mistaken for execution.
 
-Counts: **130 executed rules** (128 gated + 2 ungated), **49**
+Counts: **132 executed rules** (130 gated + 2 ungated), **47**
 historical end-to-end + plan, **21** plan + static, **7** aggregator
 sentinels. The 21 plan+static rules are named below; the excluded
 #9 families have no ported rule at all (and no container directive in
@@ -37,8 +37,8 @@ These families are **not ported** — there is no executable branch to
 run in the conda port. Each upstream rule requires a custom
 container and/or a multi-GB reference/PoN tree that is not staged in
 this repository; they are recorded in `metadata.json` `excluded`,
-`docs/not_ported.md`, `docs/fidelity.md` and
-`docs/excluded_rules.md`.
+`docs/not_ported.md`, `docs/fidelity.md` and, where individual rule
+names are listed, `docs/excluded_rules.md`.
 
 | Family | Upstream files / representative rules | Blocker (upstream) | Port status |
 |---|---|---|---|
@@ -66,7 +66,7 @@ row is the shipped config and every optional gate is off/empty there.
 | `cnv_enabled=true` | 92 | 86 | enables paired CNV subset plus tumor-only Control-FREEC (mini2) and `all_cnv_unpaired` |
 | `recal_bqsr=true` | 82 | 85 | BQSR replaces recal_link |
 | `run_type=wgs` | 71 | 85 | WGS caller/SV trees including paired LUMPY+SVTyper and ngs-bits QC; no WES-only exome rules |
-| `run_type=wgs cnv_enabled=true` | 85 | 85 | paired WGS CNV subset + tumor-only WGS Control-FREEC |
+| `run_type=wgs cnv_enabled=true` | 81 | 85 | paired WGS CNV subset; tumor-only WGS Control-FREEC is not wired (no WGS unpaired BAM producers) |
 | `run_type=wgs sansa_db=... sansa_g=... svanno_gtf=...` | 74 | 85 | adds 2 sansa + SVAnnotate branches (3 rules; dry-run rc 0 with existing placeholder db/g/GTF files) |
 | `run_type=rna` | 55 | 37 | default RNA stages; index/resource-gated stages off |
 | `run_type=rna` + RSEM/kallisto/salmon/ensembl/TRUST4 keys | 72 | 20 | enables optional RNA branches (RSEM, arriba_draw, kallisto, salmon, trust4, etc.) |
@@ -76,7 +76,7 @@ The plan rows are evidence of gate wiring only; they are not a claim of
 tool execution. Offline executed tests and explicit static-only lists
 follow.
 
-## Executed offline gated branches (128)
+## Executed offline gated branches (130)
 
 These are the executed rules that also carry a `when` gate (the two
 ungated executed scaffolding rules are `reference_index` and
@@ -109,6 +109,8 @@ header/output validation and exact tool arguments.
 
 **test_split_maf** (1): `split_maf_snp_indel`
 
+**test_pon_contract** (2): `mutect2`, `unpaired_mutect2_call`
+
 Executed ungated scaffolding rules (2): `reference_index`, `target_bed_index`.
 
 Key executed evidence for the #9 SV/CNV area:
@@ -135,7 +137,7 @@ Key executed evidence for the #9 SV/CNV area:
   missing-input failures; `test/test_split_maf.py` (3 real-Rscript tests)
   executes the split-MAF branches with numeric/comment/rerun/failure checks.
 
-## Historical end-to-end + current dry-run plan (49)
+## Historical end-to-end + current dry-run plan (47)
 
 These rules were part of the earlier default-WES mini-fixture run
 recorded in `docs/verification.md` (67 rules, engine 0.35.1) and/or
@@ -143,7 +145,7 @@ appear in the dry-run plans above, but this tree has no dedicated
 offline shell test for them. They remain a disclosed verification gap
 rather than being counted as executed here.
 
-`M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `M2_filter_unpaired`, `bam_flagstat_normal`, `bam_flagstat_tumor`, `bed_to_interval_list`, `call_variants_HaplotypeCaller`, `fastp_normal_sample`, `fastp_tumor_sample_unpaired`, `lofreq_somatic_unpaired`, `make_region_bed_list`, `mark_duplicates_normal`, `mark_duplicates_tumor`, `mark_duplicates_tumor_unpaired`, `merge_paired_vcf`, `merge_unpaired_vcf`, `muse_sump`, `mutect2`, `picard_collect_wes_normal`, `picard_collect_wes_tumor`, `prep_multiqc_data`, `prep_multiqc_data_tumor_only`, `recal_link_normal`, `recal_link_tumor`, `recal_link_tumor_unpaired`, `unpair_lofreq_filter`, `unpaired_call_variants_HaplotypeCaller`, `unpaired_filter_vardict`, `unpaired_freebayes`, `unpaired_mutect2_call`, `unpaired_strelka_filter`, `unpaired_vardict_single_mode`, `vardict_filter_somatic`, `vardict_paired_mode`, `varscan2_call`, `varscan2_call_unpaired_indel`, `varscan2_call_unpaired_snp`, `varscan2_merge_somatic`, `varscan2_merge_unpaired`, `varscan2_mpileup`, `varscan2_mpileup_unpaired`, `varscan2_processSomatic`, `varscan2_som_filter`, `vcf_norm_HaplotypeCaller`, `vcf_norm_Mutect2`, `vcf_norm_germline_strelkamanta`, `vcf_norm_varscan2`
+`M2_SNC`, `M2_ST`, `M2_contam`, `M2_filter`, `M2_filter_unpaired`, `bam_flagstat_normal`, `bam_flagstat_tumor`, `bed_to_interval_list`, `call_variants_HaplotypeCaller`, `fastp_normal_sample`, `fastp_tumor_sample_unpaired`, `lofreq_somatic_unpaired`, `make_region_bed_list`, `mark_duplicates_normal`, `mark_duplicates_tumor`, `mark_duplicates_tumor_unpaired`, `merge_paired_vcf`, `merge_unpaired_vcf`, `muse_sump`, `picard_collect_wes_normal`, `picard_collect_wes_tumor`, `prep_multiqc_data`, `prep_multiqc_data_tumor_only`, `recal_link_normal`, `recal_link_tumor`, `recal_link_tumor_unpaired`, `unpair_lofreq_filter`, `unpaired_call_variants_HaplotypeCaller`, `unpaired_filter_vardict`, `unpaired_freebayes`, `unpaired_strelka_filter`, `unpaired_vardict_single_mode`, `vardict_filter_somatic`, `vardict_paired_mode`, `varscan2_call`, `varscan2_call_unpaired_indel`, `varscan2_call_unpaired_snp`, `varscan2_merge_somatic`, `varscan2_merge_unpaired`, `varscan2_mpileup`, `varscan2_mpileup_unpaired`, `varscan2_processSomatic`, `varscan2_som_filter`, `vcf_norm_HaplotypeCaller`, `vcf_norm_Mutect2`, `vcf_norm_germline_strelkamanta`, `vcf_norm_varscan2`
 
 ## Plan + static only (21)
 
@@ -196,7 +198,7 @@ branches.
   previously untested default-off SV branches were hardened and now
   execute under success, rerun/stale, failure and malformed-output
   tests.
-- Remaining gaps are explicit: 49 historical/plan WES rules and 21
+- Remaining gaps are explicit: 47 historical/plan WES rules and 21
   non-CNV/SV plan+static wrappers are listed above, and the 7
   aggregator sentinels are plan-only. No live container/sif branch is
   claimed as verified. The combined stack also executes the #8 unpaired

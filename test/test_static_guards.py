@@ -792,6 +792,12 @@ class StaticGuardMutationTests(unittest.TestCase):
              "SV_delly_to_vcf lacks SV rerun/fail-closed contract: grep -q '^#CHROM'"),
             ("delly_filter", "set -euo pipefail", "set -e",
              "delly_filter lacks SV rerun/fail-closed contract: set -euo pipefail"),
+            ("SV_delly_filter_somatic", "[ -s {input.bcf} ]", "true",
+             "SV_delly_filter_somatic lacks SV rerun/fail-closed contract: [ -s {input.bcf} ]"),
+            ("SV_delly_to_vcf", "[ -s {input[0]} ]", "true",
+             "SV_delly_to_vcf lacks SV rerun/fail-closed contract: [ -s {input[0]} ]"),
+            ("delly_filter", "[ -s {input[0]} ]", "true",
+             "delly_filter lacks SV rerun/fail-closed contract: [ -s {input[0]} ]"),
         ]
         for name, old, repl, expect in mutations:
             with self.subTest(rule=name):

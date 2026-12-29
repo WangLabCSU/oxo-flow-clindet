@@ -698,6 +698,18 @@ class WgsSvTests(BaseRuleTest):
                              [str(somatic)], env={"STUB_ARGS": str(dlog)})
         self.assertNotEqual(proc.returncode, 0)
         self.assertFalse(dlog.exists())
+        # missing BCF fails before invoking delly and clears stale output
+        somatic.write_bytes(b"stale")
+        if dlog.exists():
+            dlog.unlink()
+        proc = self.run_rule("SV_delly_filter_somatic",
+                             {"bcf": str(self.tmp / "missing.bcf"),
+                              "samples": str(samples)},
+                             [str(somatic)], env={"STUB_ARGS": str(dlog)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("input BCF missing", proc.stderr)
+        self.assertFalse(dlog.exists())
+        self.assertFalse(somatic.exists())
 
         # SV_delly_to_vcf: index + PASS view, VCF validation and cleanup.
         somatic.write_bytes(b"BCFdata")
@@ -723,6 +735,16 @@ class WgsSvTests(BaseRuleTest):
                              env={"STUB_ARGS": str(slog), "STUB_FAIL": "1"})
         self.assertNotEqual(proc.returncode, 0)
         self.assertFalse(vcf.exists())
+        # missing input BCF fails before bcftools and clears stale output
+        vcf.write_text("stale\n")
+        slog.unlink()
+        proc = self.run_rule("SV_delly_to_vcf",
+                             {0: str(self.tmp / "missing.bcf")}, [str(vcf)],
+                             env={"STUB_ARGS": str(slog)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("input BCF missing", proc.stderr)
+        self.assertFalse(slog.exists())
+        self.assertFalse(vcf.exists())
 
         # delly_filter: PASS filter, atomic output, header validation.
         vcf.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
@@ -746,10 +768,28 @@ class WgsSvTests(BaseRuleTest):
                                   "STUB_BCF_CONTENT": ""})
         self.assertNotEqual(proc.returncode, 0)
         self.assertFalse(filt.exists())
+        # headerless non-empty output fails closed and clears stale output
+        filt.write_text("stale\n")
+        proc = self.run_rule("delly_filter", {0: str(vcf)}, [str(filt)],
+                             env={"STUB_ARGS": str(flog),
+                                  "STUB_BCF_CONTENT": "no-header\n"})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("empty or headerless VCF", proc.stderr)
+        self.assertFalse(filt.exists())
         filt.write_text("stale\n")
         proc = self.run_rule("delly_filter", {0: str(vcf)}, [str(filt)],
                              env={"STUB_ARGS": str(flog), "STUB_FAIL": "1"})
         self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(filt.exists())
+        # missing input VCF fails before bcftools and clears stale output
+        filt.write_text("stale\n")
+        flog.unlink()
+        proc = self.run_rule("delly_filter",
+                             {0: str(self.tmp / "missing.vcf")}, [str(filt)],
+                             env={"STUB_ARGS": str(flog)})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("input VCF missing", proc.stderr)
+        self.assertFalse(flog.exists())
         self.assertFalse(filt.exists())
 
     def test_sansa_annotation_gated_branches(self):
