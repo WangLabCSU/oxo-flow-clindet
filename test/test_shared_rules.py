@@ -521,11 +521,9 @@ class TargetBedAndStrelkaTests(unittest.TestCase):
             )
             log = self.tmp / ("conc-%s.args" % pair)
             logs.append(log)
-            env = rule_harness.base_env(self.stub, {"STUB_ARGS": str(log)})
-            procs.append((pair, subprocess.Popen(
-                ["bash", "-c", shell], cwd=str(ROOT), env=env,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                universal_newlines=True,
+            procs.append((pair, rule_harness.popen_shell(
+                shell, cwd=ROOT, stub_bin=self.stub,
+                extra_env={"STUB_ARGS": str(log)},
             )))
         for pair, p in procs:
             out, err = p.communicate()

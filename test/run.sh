@@ -21,6 +21,10 @@ fi
 export OXO
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/clindet-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
+# Fresh execution trace for the offline suites; check_exec_trace.py fails if
+# any manifest-executed rule has no actual rule-shell execution record.
+export CLINDET_EXEC_LOG="$TMP_ROOT/exec-trace.log"
+: > "$CLINDET_EXEC_LOG"
 
 "$PY" test/check_static.py
 "$PY" test/env_pin_check.py
@@ -29,7 +33,8 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # merge/sample rename, CNV R fail-closed branches, CNV/FREEC shells, shared
 # reference/target-BED staging, RNA STAR/TRUST4, optional WGS/SV/CaVEMan,
 # optional RNA/vcf2maf, opt-in BQSR/Sequenza, ngs-bits QC, Mutect2 PoN
-# contract, and static guard mutations.
+# contract, static guard mutations, the former plan+static rules, and the
+# manifest/execution-trace contract.
 "$PY" test/test_merge_and_rename.py
 "$PY" test/test_static_guards.py
 "$PY" test/test_shared_rules.py
@@ -44,6 +49,8 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 "$PY" test/test_ngs_bit.py
 "$PY" test/test_split_maf.py
 "$PY" test/test_audit_g1.py
+"$PY" test/test_plan_static_rules.py
+"$PY" test/check_exec_trace.py
 
 # Only run/dry-run take --arg overrides; validate/lint/debug are static
 # structure checks (run_type-gated behavior is exercised by the dry-run loop).

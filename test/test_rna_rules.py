@@ -271,11 +271,9 @@ class StarRuleTests(unittest.TestCase):
                 inputs={"R1": str(r1), "R2": str(r2), "index": str(self.marker)},
                 outputs=[str(d / "Log.out"), str(d / "SJ.filt")],
             )
-            env = rule_harness.base_env(self.stub, {"STUB_SJ_TAB": ""})
-            procs.append(subprocess.Popen(
-                ["bash", "-c", shell], cwd=str(ROOT), env=env,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                universal_newlines=True,
+            procs.append(rule_harness.popen_shell(
+                shell, cwd=ROOT, stub_bin=self.stub,
+                extra_env={"STUB_SJ_TAB": ""},
             ))
         for p in procs:
             _out, err = p.communicate()

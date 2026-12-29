@@ -7,6 +7,8 @@ and returns the completed process. Keeping this in one place lets audit tests
 exercise the real rule shells (including failure injection and stale-output
 reruns) without installing heavy bioinformatics environments.
 """
+import hashlib
+import inspect
 import os
 import re
 import shlex
@@ -17,6 +19,56 @@ from pathlib import Path
 import check_static
 
 ROOT = Path(__file__).resolve().parent.parent
+TEST_DIR = Path(__file__).resolve().parent
+
+# Rendered shell text -> rule name(s). A rule is recorded as executed only
+# when the exact rendered shell is actually passed to run_shell()/popen_shell();
+# rendering alone (static assertions on rendered text) never marks it.
+_RENDERED_RULES = {}
+
+
+def _shell_key(shell):
+    return hashlib.sha256(shell.encode("utf-8")).hexdigest()
+
+
+def _register_rendered(shell, name):
+    _RENDERED_RULES.setdefault(_shell_key(shell), set()).add(name)
+
+
+def _caller_test():
+    """Find the unittest method on the stack (for trace provenance)."""
+    frame = inspect.currentframe()
+    try:
+        while frame is not None:
+            fname = os.path.abspath(frame.f_code.co_filename)
+            base = os.path.basename(fname)
+            if (os.path.dirname(fname) == str(TEST_DIR) and
+                    base.startswith("test_") and base.endswith(".py")):
+                func = frame.f_code.co_name
+                if func.startswith("test_"):
+                    return base, func
+            frame = frame.f_back
+    finally:
+        del frame
+    return "-", "-"
+
+
+def record_shell_execution(shell, extra_env=None):
+    """Append executed rendered rules to $CLINDET_EXEC_LOG (if set)."""
+    names = _RENDERED_RULES.get(_shell_key(shell))
+    if not names:
+        return
+    log = None
+    if extra_env and extra_env.get("CLINDET_EXEC_LOG") is not None:
+        log = str(extra_env["CLINDET_EXEC_LOG"])
+    if log is None:
+        log = os.environ.get("CLINDET_EXEC_LOG")
+    if not log:
+        return
+    suite, test = _caller_test()
+    with open(log, "a", encoding="utf-8") as fh:
+        for name in sorted(names):
+            fh.write("%s\t%s\t%s\n" % (name, suite, test))
 
 
 def rule_map():
@@ -140,6 +192,7 @@ def render_rule(rules, name, config=None, pair_id="mini", inputs=None,
     leftover = re.findall(r"(?<!\$)\{[A-Za-z0-9_.\[\]]+\}", rendered)
     if leftover:
         raise AssertionError("unresolved placeholders for %s: %r" % (name, leftover))
+    _register_rendered(rendered, name)
     return rendered, cfg
 
 
@@ -171,6 +224,7 @@ def base_env(stub_bin=None, extra=None):
 
 
 def run_shell(shell, cwd, stub_bin=None, extra_env=None, timeout=120):
+    record_shell_execution(shell, extra_env)
     return subprocess.run(
         ["bash", "-c", shell],
         cwd=str(cwd),
@@ -179,4 +233,17 @@ def run_shell(shell, cwd, stub_bin=None, extra_env=None, timeout=120):
         stderr=subprocess.PIPE,
         universal_newlines=True,
         timeout=timeout,
+    )
+
+
+def popen_shell(shell, cwd, stub_bin=None, extra_env=None):
+    """Async variant of run_shell for concurrency tests; records execution."""
+    record_shell_execution(shell, extra_env)
+    return subprocess.Popen(
+        ["bash", "-c", shell],
+        cwd=str(cwd),
+        env=base_env(stub_bin, extra_env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        universal_newlines=True,
     )
