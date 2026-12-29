@@ -452,6 +452,27 @@ class StaticGuardMutationTests(unittest.TestCase):
                     ("%s must quote realpath paths when linking" % name) in e
                     for e in errs), errs)
 
+    def test_symlink_rules_output_postcheck_guard_is_caught(self):
+        targets = {
+            "reference_index": "[ -s {output[0]} ]",
+            "known_sites_index": "[ -s {output[2]} ]",
+            "recal_link_normal": "[ -s {output.bam} ]",
+            "recal_link_tumor": "[ -s {output.bam} ]",
+            "recal_link_tumor_unpaired": "[ -s {output.bam} ]",
+            "link_bam": "[ -s {output.bam} ]",
+        }
+        for name, target in targets.items():
+            with self.subTest(rule=name):
+                rules = copy.deepcopy(check_static.parse_rules())
+                sh = rules[name]["shell"]
+                mutated = sh.replace(target, target.replace("-s ", "-L ", 1))
+                self.assertNotEqual(mutated, sh, name)
+                rules[name]["shell"] = mutated
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    ("%s must verify linked/staged outputs are non-empty"
+                     % name) in e for e in errs), errs)
+
 
 
     def test_lazy_samtools_faidx_is_caught(self):
@@ -955,17 +976,23 @@ class StaticGuardMutationTests(unittest.TestCase):
                         ("%s must require a plottable ratio baseline" % name) in e
                         for e in errs), errs)
         for name in ("plot_freec", "plot_freec_unpaired"):
-            with self.subTest(rule=name, mutation="plot-failure-cleanup"):
-                rules = copy.deepcopy(check_static.parse_rules())
-                sh = rules[name]["shell"]
-                mutated = sh.replace('if ! Rscript "$MAKEGRAPH"',
-                                     'Rscript "$MAKEGRAPH"')
-                self.assertNotEqual(mutated, sh, name)
-                rules[name]["shell"] = mutated
-                errs = check_static.audit_guard_errors(rules)
-                self.assertTrue(any(
-                    ("%s must remove partial/stale output when makeGraph2.0.R fails" % name) in e
-                    for e in errs), errs)
+            for mutation, old, new in (
+                    ("plot-failure-guard",
+                     'if ! Rscript "$MAKEGRAPH"', 'Rscript "$MAKEGRAPH"'),
+                    ("plot-failure-cleanup",
+                     'if ! Rscript "$MAKEGRAPH" {input.ratio}; then\n'
+                     '        rm -f "$PLOT_PNG" "$LOG2_PNG"\n',
+                     'if ! Rscript "$MAKEGRAPH" {input.ratio}; then\n')):
+                with self.subTest(rule=name, mutation=mutation):
+                    rules = copy.deepcopy(check_static.parse_rules())
+                    sh = rules[name]["shell"]
+                    mutated = sh.replace(old, new)
+                    self.assertNotEqual(mutated, sh, name)
+                    rules[name]["shell"] = mutated
+                    errs = check_static.audit_guard_errors(rules)
+                    self.assertTrue(any(
+                        ("%s must remove partial/stale output when makeGraph2.0.R fails" % name) in e
+                        for e in errs), errs)
         with self.subTest(mutation="freec-env-pin"):
             src = check_static.ROOT.joinpath("envs/freec.yaml").read_text()
             errs = check_static.audit_guard_errors(
@@ -1282,8 +1309,10 @@ class StaticGuardMutationTests(unittest.TestCase):
                   "MAF for zero-row inputs")
         for old, new in (
                 ("is.null(final.tmp) || nrow(final.tmp) == 0L", "TRUE"),
-                ("required_columns <- c(", "unused_columns <- c("),
-                ("missing_columns", "unused_missing")):
+                ("required_merge_columns <- c(", "unused_columns <- c("),
+                ("missing_columns", "unused_missing"),
+                ("input MAF is missing required columns",
+                 "input MAF has a problem")):
             mutated = src.replace(old, new)
             self.assertNotEqual(mutated, src, old)
             errs = check_static.audit_guard_errors(

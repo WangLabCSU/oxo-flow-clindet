@@ -568,6 +568,15 @@ def audit_guard_errors(rules, files=None, main_text=None):
         "recal_link_tumor_unpaired": ("{input.bam}", "{input.bai}"),
         "link_bam": ("{input.bam}", "{input.bai}"),
     }
+    symlink_outputs = {
+        "reference_index": ("{output[0]}", "{output[1]}", "{output[2]}"),
+        "known_sites_index": ("{output[0]}", "{output[1]}", "{output[2]}",
+                              "{output[3]}"),
+        "recal_link_normal": ("{output.bam}", "{output.bai}"),
+        "recal_link_tumor": ("{output.bam}", "{output.bai}"),
+        "recal_link_tumor_unpaired": ("{output.bam}", "{output.bai}"),
+        "link_bam": ("{output.bam}", "{output.bai}"),
+    }
     for name, placeholders in symlink_inputs.items():
         sh = rules.get(name, {}).get("shell", "")
         need("missing or empty input" in sh and
@@ -576,6 +585,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
         need(re.search(r'ln -sf?n? "\$\(realpath ', sh) is not None and
              re.search(r'ln -sf?n? \$\(realpath ', sh) is None,
              "%s must quote realpath paths when linking" % name)
+        need(all(("[ -s %s ]" % o) in sh for o in symlink_outputs[name]),
+             "%s must verify linked/staged outputs are non-empty (follow symlinks)" % name)
     for name in ("recalibrate_base_qualities_tumor",
                  "recalibrate_base_qualities_normal",
                  "recalibrate_base_qualities_tumor_unpaired"):
@@ -857,7 +868,9 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "%s must require a plottable ratio baseline and flag degenerate ratio output" % name)
     for name in ("plot_freec", "plot_freec_unpaired"):
         sh = rules.get(name, {}).get("shell", "")
-        need('if ! Rscript "$MAKEGRAPH"' in sh and 'LOG2_PNG="${PLOT_PNG%.png}.log2.png"' in sh,
+        need(re.search(r'if ! Rscript "\$MAKEGRAPH"[^\n]*then\s+'
+                       r'rm -f "\$PLOT_PNG" "\$LOG2_PNG"', sh) is not None and
+             'LOG2_PNG="${PLOT_PNG%.png}.log2.png"' in sh,
              "%s must remove partial/stale output when makeGraph2.0.R fails" % name)
     freec_env = text_of("envs/freec.yaml")
     need("bioconda::control-freec=11.6b=hde5307d_3" in freec_env,
@@ -1059,8 +1072,10 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "split_maf_snp_indel must not use container directives")
     merge_maf = text_of("scripts/merge_maf.R")
     need("is.null(final.tmp) || nrow(final.tmp) == 0L" in merge_maf and
-         "required_columns <- c(" in merge_maf and
-         "missing_columns" in merge_maf,
+         "required_merge_columns <- c(" in merge_maf and
+         "missing_columns" in merge_maf and
+         "setdiff(required_merge_columns, colnames(dat))" in merge_maf and
+         "input MAF is missing required columns" in merge_maf,
          "scripts/merge_maf.R must publish a validated header-only MAF for zero-row inputs")
     need("leading_lines <- readLines(" in merge_maf and
          "which(!is_comment)[1L]" in merge_maf and

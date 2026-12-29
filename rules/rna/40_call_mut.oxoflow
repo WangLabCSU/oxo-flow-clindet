@@ -46,7 +46,8 @@ shell = """set -euo pipefail
 rm -f {output.bam} {output.bai}
 [ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: link_bam missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
 ln -sf "$(realpath {input.bam})" {output.bam}
-ln -sf "$(realpath {input.bai})" {output.bai}"""
+ln -sf "$(realpath {input.bai})" {output.bai}
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: link_bam missing or empty input after link: {input.bam} {input.bai}" >&2; rm -f {output.bam} {output.bai}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

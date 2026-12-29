@@ -274,9 +274,14 @@ class ReferenceIndexTests(unittest.TestCase):
         self.ref_out.mkdir(parents=True, exist_ok=True)
         empty_dict = self.tmp / "empty.dict"
         empty_dict.write_text("")
+        empty_ref = self.tmp / "empty.fa"
+        empty_ref.write_text("")
+        missing_ref = self.tmp / "missing.fa"
+        missing_dict = self.tmp / "missing.dict"
         cases = (
-            ("missing_ref", {"ref": str(self.tmp / "missing.fa"),
-                             "dict": str(self.dict)}),
+            ("missing_ref", {"ref": str(missing_ref), "dict": str(self.dict)}),
+            ("empty_ref", {"ref": str(empty_ref), "dict": str(self.dict)}),
+            ("missing_dict", {"ref": str(self.ref), "dict": str(missing_dict)}),
             ("empty_dict", {"ref": str(self.ref), "dict": str(empty_dict)}),
         )
         for label, inputs in cases:
@@ -973,11 +978,19 @@ sys.exit(0)
         self.outputs[0].parent.mkdir(parents=True, exist_ok=True)
         empty = self.tmp / "empty.vcf.gz"
         empty.write_bytes(b"")
+        empty2 = self.tmp / "empty2.vcf.gz"
+        empty2.write_bytes(b"")
+        missing1 = self.tmp / "missing1.vcf.gz"
+        missing2 = self.tmp / "missing2.vcf.gz"
         cases = (
-            ("missing", {"known_1": str(self.tmp / "missing1.vcf.gz"),
-                         "known_2": str(self.ks2)}),
-            ("empty", {"known_1": str(empty),
-                       "known_2": str(self.ks2)}),
+            ("missing_known_1", {"known_1": str(missing1),
+                                 "known_2": str(self.ks2)}),
+            ("empty_known_1", {"known_1": str(empty),
+                               "known_2": str(self.ks2)}),
+            ("missing_known_2", {"known_1": str(self.ks1),
+                                 "known_2": str(missing2)}),
+            ("empty_known_2", {"known_1": str(self.ks1),
+                               "known_2": str(empty2)}),
         )
         for label, inputs in cases:
             with self.subTest(case=label):

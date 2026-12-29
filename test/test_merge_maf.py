@@ -192,6 +192,60 @@ class MafMergeRealRscriptTests(unittest.TestCase):
         self.assertNotEqual(proc_bad.returncode, 0)
         self.assertFalse(out.exists())
         self.assertIn("missing required columns", proc_bad.stderr)
+        # A non-empty MAF missing any column the merge script reads must fail
+        # closed instead of filtering on a zero-length vector and silently
+        # publishing a header-only "zero-variant" MAF.
+        base_row = maf_line(
+            "chr21", 100, "A", "G", "SNP", "Missense_Mutation",
+            "missense_variant", "PASS", 0.05, 0.001, 100, 20, 100, 1)
+        contract_cols = (
+            "Chromosome", "Start_Position", "End_Position", "Reference_Allele",
+            "Tumor_Seq_Allele2", "Variant_Type", "Variant_Classification",
+            "all_effects", "FILTER", "AF", "t_depth", "t_alt_count",
+            "n_depth", "n_alt_count",
+        )
+        for col in contract_cols:
+            with self.subTest(nonempty_missing=col):
+                header = [c for c in MAF_HEADER if c != col]
+                vals = [v for c, v in zip(MAF_HEADER, base_row.split("\t"))
+                        if c != col]
+                bad_row = self.write_maf(
+                    "missing-col-%s/x.vcf.maf" % col, ["\t".join(vals)],
+                    header=header)
+                out.write_text("stale\n")
+                proc_col = self.run_rule("merge_paired_maf", [bad_row])
+                self.assertNotEqual(proc_col.returncode, 0, col)
+                self.assertFalse(out.exists(), col)
+                self.assertIn("missing required columns", proc_col.stderr)
+                self.assertIn(col, proc_col.stderr)
+        # Neither gnomAD_AF nor gnomADe_AF is also malformed/fail-closed.
+        with self.subTest(nonempty_missing="gnomAD_AF|gnomADe_AF"):
+            header = [c for c in MAF_HEADER if c != "gnomAD_AF"]
+            vals = [v for c, v in zip(MAF_HEADER, base_row.split("\t"))
+                    if c != "gnomAD_AF"]
+            bad_g = self.write_maf(
+                "missing-col-gnomad/x.vcf.maf", ["\t".join(vals)],
+                header=header)
+            out.write_text("stale\n")
+            proc_g = self.run_rule("merge_paired_maf", [bad_g])
+            self.assertNotEqual(proc_g.returncode, 0)
+            self.assertFalse(out.exists())
+            self.assertIn("missing required columns", proc_g.stderr)
+            self.assertIn("gnomAD_AF|gnomADe_AF", proc_g.stderr)
+        # VEP 114 replaces gnomAD_AF with gnomADe_AF; that alternative must
+        # pass the contract and merge normally.
+        with self.subTest(gnomad_alias="gnomADe_AF"):
+            header = [("gnomADe_AF" if c == "gnomAD_AF" else c)
+                      for c in MAF_HEADER]
+            alias = self.write_maf(
+                "gnomade-alias/x.vcf.maf", [base_row], header=header)
+            out.write_text("stale\n")
+            proc_alias = self.run_rule("merge_paired_maf", [alias])
+            self.assertEqual(proc_alias.returncode, 0, proc_alias.stderr)
+            h_alias, r_alias = self.read_tsv(out)
+            self.assertEqual(len(r_alias), 1, r_alias)
+            self.assertIn("gnomADe_AF", h_alias)
+            self.assertNotIn("gnomAD_AF", h_alias)
         # Comment-only input (no column header) and an empty file both fail
         # closed instead of publishing an unusable or stale MAF.
         for name, text in (("comment-only.vcf.maf", "#version 2.4\n"),

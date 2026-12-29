@@ -127,7 +127,8 @@ shell = """set -euo pipefail
 rm -f {output.bam} {output.bai}
 [ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_tumor_unpaired missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
 ln -sfn "$(realpath {input.bam})" {output.bam}
-ln -sfn "$(realpath {input.bai})" {output.bai}"""
+ln -sfn "$(realpath {input.bai})" {output.bai}
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: recal_link_tumor_unpaired missing or empty input after link: {input.bam} {input.bai}" >&2; rm -f {output.bam} {output.bai}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

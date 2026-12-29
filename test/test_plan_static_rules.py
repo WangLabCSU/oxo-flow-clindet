@@ -897,15 +897,19 @@ class PlanStaticRuleTests(unittest.TestCase):
         # Missing/empty inputs fail closed and clear stale outputs.
         Path(out_bam).write_text("stale\n")
         Path(out_bai).write_text("stale\n")
+        empty_bam = self.tmp / "empty.bam"
+        empty_bam.write_text("")
+        empty_bai = self.tmp / "empty.bam.bai"
+        empty_bai.write_text("")
         for label, inputs_m in (
-            ("missing", {"bam": str(self.tmp / "missing.bam"),
-                         "bai": str(self.tmp / "missing.bam.bai")}),
-            ("empty", {"bam": str(self.tmp / "empty.bam"),
-                       "bai": str(bai)}),
+            ("missing_bam", {"bam": str(self.tmp / "missing.bam"),
+                             "bai": str(bai)}),
+            ("empty_bam", {"bam": str(empty_bam), "bai": str(bai)}),
+            ("missing_bai", {"bam": str(bam),
+                             "bai": str(self.tmp / "missing.bam.bai")}),
+            ("empty_bai", {"bam": str(bam), "bai": str(empty_bai)}),
         ):
             with self.subTest(input_case=label):
-                if label == "empty":
-                    (self.tmp / "empty.bam").write_text("")
                 Path(out_bam).write_text("stale\n")
                 Path(out_bai).write_text("stale\n")
                 proc = self.run_rule("link_bam", inputs_m, outputs)

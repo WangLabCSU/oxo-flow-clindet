@@ -76,6 +76,10 @@ log = os.environ.get("STUB_R_LOG")
 if log:
     with open(log, "a") as fh: fh.write(" ".join(sys.argv[1:]) + "\n")
 if os.environ.get("STUB_R_FAIL") == "1":
+    if os.environ.get("STUB_R_PARTIAL") == "1":
+        png = os.environ["STUB_R_PLOT"]
+        open(png, "w").write("partial-png\n")
+        open(png[:-4] + ".log2.png", "w").write("partial-log2\n")
     sys.stderr.write("Rscript forced failure\n"); sys.exit(1)
 open(os.environ["STUB_R_PLOT"], "w").write("png-bytes\n")
 '''
@@ -262,15 +266,20 @@ class FreecRuleTests(unittest.TestCase):
         self.assertNotEqual(proc_missing.returncode, 0)
         self.assertFalse(png.exists())
         # A failing real makeGraph2.0.R invocation must not leave a partial or
-        # stale png behind.
+        # stale png behind. The stub writes both the main partial PNG and its
+        # .log2.png side output before exiting nonzero, so this executes the
+        # rule's failure-cleanup branch rather than only the start-of-rule rm.
         makegraph.write_text("# stub plot script\n")
         png.write_text("stale-png\n")
+        log2_png.write_text("stale-log2\n")
         proc_fail = rule_harness.run_shell(
             shell, cwd=ROOT, stub_bin=self.stub,
-            extra_env={"STUB_R_PLOT": str(png), "STUB_R_FAIL": "1"},
+            extra_env={"STUB_R_PLOT": str(png), "STUB_R_FAIL": "1",
+                       "STUB_R_PARTIAL": "1"},
         )
         self.assertNotEqual(proc_fail.returncode, 0)
         self.assertFalse(png.exists())
+        self.assertFalse(log2_png.exists())
 
 
 

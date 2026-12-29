@@ -79,8 +79,11 @@ Rules that publish symlinks (`reference_index`, `known_sites_index`,
 non-empty inputs before calling `realpath`. GNU `realpath` resolves a missing
 final component and `ln` would otherwise exit 0 with a dangling symlink; the
 guards clear stale outputs, quote `realpath` arguments, and fail closed with
-a `missing or empty input` error. Executed tests cover missing and empty
-inputs for all six rules, and static mutation guards enforce the contract.
+a `missing or empty input` error. After staging, each rule also verifies the
+published links/files are non-empty (following symlinks), removing them and
+exiting nonzero if a source vanished during the race window. Executed tests
+cover missing and empty values for both inputs of all six rules, and static
+mutation guards enforce the contract.
 
 ## Live branch verification (2026-12-30)
 
@@ -90,11 +93,14 @@ paired/tumor-only WES with `skip_caveman=true` + VEP/vcf2maf + full MAF/report
 tail (94/94 rules); paired/tumor-only WES CNV with `cnv_enabled=true` +
 `cnv_fixture_fallback=true` (87/87); WGS CNV with `run_type=wgs` (76/76); and
 RNA with VEP (`run_type=rna`, `vep_cache_ready=true`, 69/69). Header-only
-`#version 2.4` caller MAFs produced valid header-only merged/split MAFs;
-Control-FREEC 11.6b produced the expected degenerate ratio signature (handled
-by explicit fallback), and a real `makeGraph2.0.R` plot was verified directly
-on a synthetic baseline ratio in the 11.6b environment. Fallback provenance
-notes were asserted and stale outputs/plots were cleared across reruns.
+`#version 2.4` caller MAFs produced valid header-only merged/split MAFs.
+Control-FREEC 11.6b's tumor-only call exited 0 with the degenerate ratio
+signature (handled by the new explicit fallback classifier); the paired calls
+hit a Control-FREEC segmentation fault and took the pre-existing log-signature
+fallback, both under `cnv_fixture_fallback=true`. A real `makeGraph2.0.R` plot
+was verified directly on a synthetic baseline ratio in the 11.6b environment.
+Fallback provenance notes were asserted and stale outputs/plots were cleared
+across reruns.
 
 ## Issue #9 gated-branch audit (2026-12-28)
 

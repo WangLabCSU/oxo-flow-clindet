@@ -43,7 +43,7 @@ ln -s "$(realpath {input.ref})" {output[0]}.tmp
 mv -f {output[0]}.tmp {output[0]}
 ln -s "$(realpath {input.dict})" {output[2]}.tmp
 mv -f {output[2]}.tmp {output[2]}
-[ -s {output[1]} ] && [ -L {output[0]} ] && [ -L {output[2]} ] || { echo "ERROR: staged reference index incomplete under $REF_DIR" >&2; exit 1; }"""
+[ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] || { echo "ERROR: staged reference index incomplete under $REF_DIR" >&2; rm -f {output[0]} {output[1]} {output[2]}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -126,7 +126,7 @@ stage_one() {
 mkdir -p "$(dirname {output[0]})"
 stage_one {input.known_1} {output[0]} {output[1]}
 stage_one {input.known_2} {output[2]} {output[3]}
-[ -L {output[0]} ] && [ -L {output[2]} ] && [ -s {output[1]} ] && [ -s {output[3]} ] || { echo "ERROR: known-sites staging incomplete" >&2; exit 1; }"""
+[ -s {output[0]} ] && [ -s {output[1]} ] && [ -s {output[2]} ] && [ -s {output[3]} ] || { echo "ERROR: known-sites staging incomplete" >&2; rm -f {output[0]} {output[1]} {output[2]} {output[3]}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -308,7 +308,8 @@ shell = """set -euo pipefail
 rm -f {output.bam} {output.bai}
 [ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_tumor missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
 ln -sfn "$(realpath {input.bam})" {output.bam}
-ln -sfn "$(realpath {input.bai})" {output.bai}"""
+ln -sfn "$(realpath {input.bai})" {output.bai}
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: recal_link_tumor missing or empty input after link: {input.bam} {input.bai}" >&2; rm -f {output.bam} {output.bai}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 
@@ -328,7 +329,8 @@ shell = """set -euo pipefail
 rm -f {output.bam} {output.bai}
 [ -s {input.bam} ] && [ -s {input.bai} ] || { echo "ERROR: recal_link_normal missing or empty input: {input.bam} {input.bai}" >&2; exit 1; }
 ln -sfn "$(realpath {input.bam})" {output.bam}
-ln -sfn "$(realpath {input.bai})" {output.bai}"""
+ln -sfn "$(realpath {input.bai})" {output.bai}
+[ -s {output.bam} ] && [ -s {output.bai} ] || { echo "ERROR: recal_link_normal missing or empty input after link: {input.bam} {input.bai}" >&2; rm -f {output.bam} {output.bai}; exit 1; }"""
 [rules.environment]
 conda = "envs/clindet.yaml"
 

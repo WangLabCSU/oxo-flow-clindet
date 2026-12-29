@@ -1529,13 +1529,18 @@ class SimpleProcessTests(HistoricalBase):
                 miss_bai = self.tmp / ("miss-%s.bai" % rule)
                 empty_bam = self.tmp / ("empty-%s.bam" % rule)
                 empty_bam.write_text("")
+                empty_bai = self.tmp / ("empty-%s.bai" % rule)
+                empty_bai.write_text("")
                 miss_cwd = self.tmp / ("miss-cwd-" + rule)
                 miss_cwd.mkdir()
                 m_bam = self.tmp / ("m-%s.bam" % rule)
                 m_bai = self.tmp / ("m-%s.bai" % rule)
+                valid_bam, valid_bai = inputs["bam"], inputs["bai"]
                 for label, inputs_m in (
-                    ("missing", {"bam": str(miss_bam), "bai": str(miss_bai)}),
-                    ("empty", {"bam": str(empty_bam), "bai": str(miss_bai)}),
+                    ("missing_bam", {"bam": str(miss_bam), "bai": valid_bai}),
+                    ("empty_bam", {"bam": str(empty_bam), "bai": valid_bai}),
+                    ("missing_bai", {"bam": valid_bam, "bai": str(miss_bai)}),
+                    ("empty_bai", {"bam": valid_bam, "bai": str(empty_bai)}),
                 ):
                     with self.subTest(rule=rule, input_case=label):
                         Path(m_bam).write_text("stale\n")

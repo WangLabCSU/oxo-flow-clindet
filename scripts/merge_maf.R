@@ -13,6 +13,17 @@ callers_vcf <- callers_vcf[!str_detect(callers_vcf,'strelkasomatic.vcf.maf')]
 final <- NULL
 input_columns <- character(0)
 index_name <- c("Chromosome", "Start_Position", "End_Position", "Reference_Allele", "Tumor_Seq_Allele2")
+# Columns the merge implementation reads (including the secondary/supporting
+# ones used by the annotation filters). Validate every input header before
+# filtering so an incomplete non-empty MAF cannot silently become a "zero
+# variant" file (str_detect/filter on a missing column returns length 0 and
+# sum(fil1 | fil2) == 0 used to skip the caller).
+required_merge_columns <- c(
+  "Chromosome", "Start_Position", "End_Position", "Reference_Allele",
+  "Tumor_Seq_Allele2", "Variant_Type", "Variant_Classification",
+  "all_effects", "FILTER", "AF", "t_depth", "t_alt_count", "n_depth",
+  "n_alt_count"
+)
 final.tmp <- NULL
 for(caller_file in callers_vcf) {
   caller <- file_path_sans_ext(file_path_sans_ext(basename(caller_file)))
@@ -44,7 +55,14 @@ for(caller_file in callers_vcf) {
     dat <- dat[,-c(i, i2)]
   }
   
-  if (!"Chromosome" %in% colnames(dat)) next
+  missing_columns <- setdiff(required_merge_columns, colnames(dat))
+  if (!any(c("gnomAD_AF", "gnomADe_AF") %in% colnames(dat))) {
+    missing_columns <- c(missing_columns, "gnomAD_AF|gnomADe_AF")
+  }
+  if (length(missing_columns) > 0) {
+    stop("merge_maf.R: input MAF is missing required columns (", caller_file, "): ",
+         paste(missing_columns, collapse = ", "))
+  }
   if (nrow(dat) == 0) next
   dat$caller <- caller
   dat$t_vaf <- as.numeric(dat$t_alt_count) / as.numeric(dat$t_depth)
@@ -96,9 +114,10 @@ if (is.null(final.tmp) || nrow(final.tmp) == 0L) {
   # of the input headers plus the derived merge columns, instead of crashing
   # on NULL/invalid fwrite input. Downstream flag/split/report rules handle a
   # zero-row MAF explicitly.
-  required_columns <- c("Chromosome", "Start_Position", "End_Position",
-                        "Reference_Allele", "Tumor_Seq_Allele2", "Variant_Type")
-  missing_columns <- setdiff(required_columns, input_columns)
+  missing_columns <- setdiff(required_merge_columns, input_columns)
+  if (!any(c("gnomAD_AF", "gnomADe_AF") %in% input_columns)) {
+    missing_columns <- c(missing_columns, "gnomAD_AF|gnomADe_AF")
+  }
   if (length(missing_columns) > 0) {
     stop("merge_maf.R: zero-variant input MAFs are missing required columns: ",
          paste(missing_columns, collapse = ", "))
