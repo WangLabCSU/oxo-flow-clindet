@@ -1014,6 +1014,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
              "split_maf_snp_indel must fail closed when either MAF is empty")
         need("rm -f {output[0]} {output[1]}" in sh.split("ERROR: split_maf_snp_indel", 1)[-1],
              "split_maf_snp_indel must remove outputs on validation failure")
+        need("exit 1" in sh.split("ERROR: split_maf_snp_indel", 1)[-1],
+             "split_maf_snp_indel must exit nonzero on validation failure")
         need("singularity" not in b.lower() and "docker" not in b.lower(),
              "split_maf_snp_indel must not use container directives")
     return errs

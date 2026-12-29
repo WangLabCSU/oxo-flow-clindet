@@ -1073,6 +1073,13 @@ class StaticGuardMutationTests(unittest.TestCase):
         self.assertTrue(any(
             "split_maf_snp_indel must fail closed when either MAF is empty" in e
             for e in errs), errs)
+        rules = copy.deepcopy(check_static.parse_rules())
+        rules["split_maf_snp_indel"]["shell"] = rules[
+            "split_maf_snp_indel"]["shell"].replace("; exit 1; }", "; }")
+        errs = check_static.audit_guard_errors(rules)
+        self.assertTrue(any(
+            "split_maf_snp_indel must exit nonzero on validation failure" in e
+            for e in errs), errs)
 
 if __name__ == "__main__":
     unittest.main()

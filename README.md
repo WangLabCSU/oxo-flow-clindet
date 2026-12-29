@@ -726,10 +726,11 @@ boundaries:
   preflight missing BAM index/reference index/BED failures, tool-failure
   diagnostics, malformed-output rejection, and read-only input checks.
 - `test/test_split_maf.py` — executes the real `split_maf_snp_indel` shell
-  and upstream `scripts/split_maf.R` with local Rscript: comment-preserving
-  SNP/indel split numeric assertions, DNP exclusion, rerun/stale replacement,
-  zero-category header-only success, and missing-column/missing-input
-  fail-closed cleanup.
+  and upstream `scripts/split_maf.R` with local Rscript (plus stub-Rscript
+  missing/empty-output cases): comment-preserving SNP/indel split numeric
+  assertions, DNP exclusion, rerun/stale replacement, zero-category
+  header-only success, and missing-column/missing-input/missing-or-empty-
+  output fail-closed cleanup.
 - `test/test_static_guards.py` — mutation tests for every guard family in
   the static guard checker (each representative mutation must make the guard
   checker fail with the expected diagnostic).

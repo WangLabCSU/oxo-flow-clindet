@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Executed tests for split_maf_snp_indel (upstream common split_maf.R)."""
+import os
 import shutil
 import sys
 import tempfile
@@ -127,6 +128,55 @@ class SplitMafTests(unittest.TestCase):
         self.assertEqual(ind_header[0], "Variant_Type")
         self.assertEqual([int(r[2]) for r in snp_rows], [10])
         self.assertEqual([int(r[2]) for r in ind_rows], [20])
+
+    def test_split_missing_or_empty_output_fails_closed(self):
+        self.maf.write_text(
+            "Variant_Type\tChromosome\tStart_Position\tTumor_Sample_Barcode\n"
+            "SNP\tchr21\t100\tmini_T\n")
+        base_path = os.environ["PATH"]
+        # Stub Rscript exits 0 without writing either output.
+        missing_bin = self.tmp / "stub_missing"
+        missing_bin.mkdir()
+        stub = missing_bin / "Rscript"
+        stub.write_text("#!/usr/bin/env bash\nexit 0\n")
+        stub.chmod(0o755)
+        self.snp.parent.mkdir(parents=True, exist_ok=True)
+        self.snp.write_text("stale-snp\n")
+        self.indel.write_text("stale-indel\n")
+        proc = self.run_rule(
+            {"maf": str(self.maf)}, [str(self.snp), str(self.indel)],
+            env={"PATH": str(missing_bin) + os.pathsep + base_path})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("ERROR: split_maf_snp_indel produced no SNP/indel MAF",
+                      proc.stderr)
+        self.assertFalse(self.snp.exists())
+        self.assertFalse(self.indel.exists())
+
+        # Stub Rscript writes a non-empty SNP MAF but an empty indel MAF.
+        partial_bin = self.tmp / "stub_partial"
+        partial_bin.mkdir()
+        stub = partial_bin / "Rscript"
+        stub.write_text(
+            "#!/usr/bin/env bash\n"
+            "out_snp=\"\"; out_indel=\"\"; prev=\"\"\n"
+            "for a in \"$@\"; do\n"
+            "  case \"$prev\" in snp) out_snp=\"$a\";; indel) out_indel=\"$a\";; esac\n"
+            "  prev=\"$a\"\n"
+            "done\n"
+            "printf 'header\\n' > \"$out_snp\"\n"
+            ": > \"$out_indel\"\n"
+            "exit 0\n")
+        stub.chmod(0o755)
+        self.snp.write_text("stale-snp\n")
+        self.indel.write_text("stale-indel\n")
+        proc = self.run_rule(
+            {"maf": str(self.maf)}, [str(self.snp), str(self.indel)],
+            env={"PATH": str(partial_bin) + os.pathsep + base_path})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("ERROR: split_maf_snp_indel produced no SNP/indel MAF",
+                      proc.stderr)
+        self.assertFalse(self.snp.exists())
+        self.assertFalse(self.indel.exists())
 
     def test_split_failures_clear_stale_and_fail_closed(self):
         # missing Variant_Type column
