@@ -368,7 +368,9 @@ class PlanAuditTests(unittest.TestCase):
             assert_rna_optional_plan(self, insts)
 
     def test_cnv_pair_level_gate_schedules_paired_and_tumor_only_work(self):
-        # Default sheet: mini is paired, mini2 is tumor-only.
+        # Default sheet: mini is paired, mini2 is tumor-only. Tumor-only
+        # Control-FREEC is WES-only because the port has no WGS unpaired BAM
+        # producers (scheduling it on WGS would block on missing inputs).
         for rtype in ("wes", "wgs"):
             with self.subTest(run_type=rtype):
                 args = ["--arg", "cnv_enabled=true"]
@@ -381,11 +383,17 @@ class PlanAuditTests(unittest.TestCase):
                 for name in ("freec_config_mini", "freec_call_paired_mini",
                              "plot_freec_mini", "all_cnv_mini"):
                     self.assertIn(name, names)
-                for name in ("unpair_freec_config_mini2",
-                             "freec_call_unpaired_mini2",
-                             "plot_freec_unpaired_mini2",
-                             "all_cnv_unpaired_mini2"):
-                    self.assertIn(name, names)
+                unpaired = ("unpair_freec_config_mini2",
+                            "freec_call_unpaired_mini2",
+                            "plot_freec_unpaired_mini2",
+                            "all_cnv_unpaired_mini2")
+                if rtype == "wes":
+                    for name in unpaired:
+                        self.assertIn(name, names)
+                else:
+                    for name in unpaired:
+                        self.assertNotIn(name, names)
+                    self.assertNotIn("workflow-level inputs missing", proc.stdout)
                 for bad in ("unpair_freec_config_mini",
                             "freec_call_unpaired_mini",
                             "plot_freec_unpaired_mini",

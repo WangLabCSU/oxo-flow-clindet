@@ -275,7 +275,7 @@ class FreecConfigTests(BaseShellTest):
     def test_unpaired_freec_config_omits_control_and_sets_force_gc(self):
         tum = self.make_input("in/mini2-T.bam", "bam")
         config = self.freec_cfg()
-        for run_type, expected_gc in (("wes", "1"), ("wgs", "0")):
+        for run_type, expected_gc in (("wes", "1"),):
             with self.subTest(run_type=run_type):
                 out = (self.out / self.genome /
                        "results/cnv/unpaired/freec/mini2/mini2_config_freec.ini")

@@ -137,14 +137,17 @@ conda = "envs/freec.yaml"
 
 
 # ------------------------------------------------- unpaired (tumor-only) ----
-# Upstream workflow/WES/rules/rtm/unpaired/CNV/freec.smk (and the WGS
-# unpaired freec definition): Control-FREEC is the conda-portable unpaired
-# CNV caller. Pair-level gate: wildcard.control == '' (empty control column)
-# with cnv_enabled=true; paired CNV rules above remain wildcard.control != ''.
-# A tumor-only pair has no -NC mate, so config_freec.py removes [control].
-# WES unpaired sets forceGCcontentNormalization=1, WGS sets 0 (upstream
-# per-run_type params). Upstream unpaired purple remains excluded (HMF
-# containers + multi-GB hmf_pipeline_resources; see README).
+# Upstream workflow/WES/rules/rtm/unpaired/CNV/freec.smk: Control-FREEC is
+# the conda-portable unpaired CNV caller. Pair-level gate: wildcard.control
+# == '' (empty control column) with cnv_enabled=true and run_type=wes, the
+# only run type with unpaired BAM producers in this port (rules/70_unpaired).
+# The upstream WGS unpaired freec definition is intentionally not wired: the
+# port has no WGS unpaired fastp/mapping/dedup/recal producers, so enabling
+# CNV on WGS tumor-only pairs would otherwise block on a missing BAM.
+# Paired CNV rules above remain wildcard.control != ''. A tumor-only pair has
+# no -NC mate, so config_freec.py removes [control]; WES unpaired sets
+# forceGCcontentNormalization=1. Upstream unpaired purple remains excluded
+# (HMF containers + multi-GB hmf_pipeline_resources; see README).
 
 [[rules]]
 name = "unpair_freec_config"
@@ -155,13 +158,11 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}/{pair_id}_config_freec.ini" ]
 resources = { threads = 10 }
-description = "write per-pair tumor-only Control-FREEC config (upstream unpair_freec_config + config_freec.py; no [control] section; WES forceGCcontentNormalization=1, WGS 0)"
-when = "config.cnv_enabled && (config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control == ''"
+description = "write per-pair tumor-only WES Control-FREEC config (upstream unpair_freec_config + config_freec.py; no [control] section; forceGCcontentNormalization=1; WGS unpaired not wired)"
+when = "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''"
 shell = """set -euo pipefail
 rm -f {output[0]}
-FORCE_GC=0
-if [ "{config.run_type}" = "wes" ]; then FORCE_GC=1; fi
-python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param forceGCcontentNormalization "$FORCE_GC" --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id} --param ref {input.ref} --output config {output[0]} --threads {threads}
+python3 scripts/smk.py --script scripts/config_freec.py --input Tum {input.Tum} --input ini_template {input.ini_template} --param chrLenFile {config.freec_chr_len_file} --param chrFiles {config.freec_chr_files} --param bed {config.target_bed} --param sambamba {config.freec_sambamba} --param maxThreads 6 --param forceGCcontentNormalization 1 --param outputDir {config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id} --param ref {input.ref} --output config {output[0]} --threads {threads}
 [ -s {output[0]} ] && grep -q '^\\[general\\]' {output[0]} || { rm -f {output[0]}; echo "ERROR: unpair_freec_config produced no config: {output[0]}" >&2; exit 1; }
 ! grep -q '^\\[control\\]' {output[0]} || { rm -f {output[0]}; echo "ERROR: unpair_freec_config wrote a [control] section: {output[0]}" >&2; exit 1; }"""
 [rules.environment]
@@ -177,7 +178,7 @@ output = [
 ]
 resources = { threads = 6 }
 description = "tumor-only Control-FREEC call (upstream freec_call_unpaired; fail-closed on real errors; explicit cnv_fixture_fallback note on documented degenerate mini fixture)"
-when = "config.cnv_enabled && (config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control == ''"
+when = "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''"
 shell = """set -euo pipefail
 PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}
 NOTE="$PAIR_DIR/.freec_fallback_note"
@@ -221,7 +222,7 @@ input = {
 }
 output = [ "{config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}/{pair_id}-T.bam_ratio.txt.png" ]
 description = "makeGraph2.0.R tumor-only ratio plot (upstream plot_freec_unpaired; stub png only when an explicit fixture-fallback note exists; stale png cleared)"
-when = "config.cnv_enabled && (config.run_type == 'wes' || config.run_type == 'wgs') && wildcard.control == ''"
+when = "config.cnv_enabled && config.run_type == 'wes' && wildcard.control == ''"
 shell = """set -euo pipefail
 PAIR_DIR={config.output_dir}/{config.genome_version}/results/cnv/unpaired/freec/{pair_id}
 NOTE="$PAIR_DIR/.freec_fallback_note"

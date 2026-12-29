@@ -25,13 +25,15 @@ suites described in the README Test section.
 
 ## Unpaired CNV pair-level gate (issue #8)
 
-Tumor-only WES/WGS pairs now have a pair-level `wildcard.control == ''`
+Tumor-only WES pairs now have a pair-level `wildcard.control == ''`
 Control-FREEC branch (`unpair_freec_config` / `freec_call_unpaired` /
 `plot_freec_unpaired` / `all_cnv_unpaired`) using the tumor-only recal BAM,
-no `[control]` section, WES `forceGCcontentNormalization=1` and WGS `0`.
-Executed offline tests cover config generation, success numerics, fail-closed
-errors, fallback and rerun cleanup; static mutation tests verify the
-pair-level gate and config contract.
+no `[control]` section, and `forceGCcontentNormalization=1` (upstream WES
+setting). WGS unpaired is intentionally not wired because the port has no
+WGS unpaired BAM producers; WGS tumor-only pairs schedule no unpaired CNV
+rules. Executed offline tests cover config generation, success numerics,
+fail-closed errors, fallback and rerun cleanup; static mutation tests verify
+the pair-level gate and config contract.
 
 ## Earlier branch notes
 

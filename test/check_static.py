@@ -791,8 +791,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
         we = rule_when(name)
         need("wildcard.control == ''" in we and "config.cnv_enabled" in we and
              "config.run_type == 'wes'" in we and
-             "config.run_type == 'wgs'" in we,
-             "%s must gate on tumor-only wildcard.control == '' (WES/WGS, cnv_enabled)" % name)
+             "config.run_type == 'wgs'" not in we,
+             "%s must gate on tumor-only WES wildcard.control == '' (cnv_enabled; no unpaired WGS producers)" % name)
     unpair_cfg = rules.get("unpair_freec_config", {}).get("block", "")
     need("results/recal/unpaired/{pair_id}-T.bam" in unpair_cfg and
          "results/cnv/unpaired/freec/{pair_id}/{pair_id}_config_freec.ini" in unpair_cfg,
@@ -800,9 +800,8 @@ def audit_guard_errors(rules, files=None, main_text=None):
     need("--input NC" not in unpair_cfg,
          "unpair_freec_config must not pass a normal input")
     unpair_cfg_sh = rules.get("unpair_freec_config", {}).get("shell", "")
-    need("--param forceGCcontentNormalization" in unpair_cfg_sh and
-         'if [ "{config.run_type}" = "wes" ]; then FORCE_GC=1; fi' in unpair_cfg_sh,
-         "unpair_freec_config must set forceGCcontentNormalization=1 for WES else 0")
+    need("--param forceGCcontentNormalization 1" in unpair_cfg_sh,
+         "unpair_freec_config must set forceGCcontentNormalization=1 for WES")
     need("[ -s {output[0]} ]" in unpair_cfg_sh and
          r"grep -q '^\\[control\\]'" in unpair_cfg_sh,
          "unpair_freec_config must validate output and reject a [control] section")

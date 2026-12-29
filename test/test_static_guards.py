@@ -753,7 +753,7 @@ class StaticGuardMutationTests(unittest.TestCase):
                     "wildcard.control == ''", "wildcard.control != ''")
                 errs = check_static.audit_guard_errors(rules)
                 self.assertTrue(any(
-                    "%s must gate on tumor-only wildcard.control == ''" % name in e
+                    "%s must gate on tumor-only WES wildcard.control == ''" % name in e
                     for e in errs), errs)
         paired = ("freec_config", "freec_call_paired", "plot_freec",
                   "sequenza_bam2seqz", "sequenza_seqz_binning", "sequenza_call",
@@ -767,12 +767,21 @@ class StaticGuardMutationTests(unittest.TestCase):
                 self.assertTrue(any(
                     "%s must gate on paired wildcard.control != ''" % name in e
                     for e in errs), errs)
+        for name in unpaired_rules:
+            with self.subTest(rule=name, mutation="wgs-ungated"):
+                rules = copy.deepcopy(check_static.parse_rules())
+                rules[name]["block"] = rules[name]["block"].replace(
+                    "config.run_type == 'wes'",
+                    "(config.run_type == 'wes' || config.run_type == 'wgs')")
+                errs = check_static.audit_guard_errors(rules)
+                self.assertTrue(any(
+                    "%s must gate on tumor-only WES" % name in e for e in errs), errs)
         with self.subTest(mutation="drop-forcegc-param"):
             rules = copy.deepcopy(check_static.parse_rules())
             rules["unpair_freec_config"]["shell"] = rules["unpair_freec_config"]["shell"].replace(
-                "--param forceGCcontentNormalization \"$FORCE_GC\"", "")
+                "--param forceGCcontentNormalization 1", "")
             errs = check_static.audit_guard_errors(rules)
-            self.assertTrue(any("unpair_freec_config must set forceGCcontentNormalization" in e
+            self.assertTrue(any("unpair_freec_config must set forceGCcontentNormalization=1" in e
                                 for e in errs), errs)
         with self.subTest(mutation="drop-control-removal"):
             src = check_static.ROOT.joinpath("scripts/config_freec.py").read_text()
