@@ -92,4 +92,20 @@ families. See also [not_ported.md](not_ported.md) and
   `plot_freec_unpaired`), with `all_cnv_unpaired` aggregating its plot.
   WGS unpaired is not wired because the port has no WGS unpaired BAM
   producers.
-
+- conda-portable middle-tier callers that remain excluded:
+  - BIC-seq2: upstream WES `bicseq2.smk` rules are empty stubs and
+    `bicseq2_norm.sh` hardcodes b37 chr1-23/local paths and writes stats beside
+    the input BAM; WGS `bicseq.smk` is broken and not included.
+  - esvee: only `esvee_prep` is active, not included by `SV.smk`; hardcoded
+    `~/softwares/hmftools/esvee_v1.0-rc.5.jar`/sambamba and HMF resource tree;
+    the depth/assembly/caller rules are commented out (no complete caller).
+  - lancet2: not included by WES `SNV.smk`; custom registry image
+    `lancet:v2.8.6-main-6b2317c8`; writes beside the shared target BED.
+  - moalmanac: hardcoded `/moalmanac/moalmanac.py` + ini files in the
+    `vanallenlab/moalmanac:latest` container, hardcoded SKCM tumor type, and
+    excluded FACETS/ASCAT CNV inputs (`split_maf_snp_indel` is pure R and
+    ported separately; see the mapping table).
+  - orange + bamMetrics: upstream `report/orange.smk` is not included by the
+    WGS Snakefile; HMF `bamtools` flags are non-standard, `orange` has syntax
+    typos and consumes excluded linx/purple/sage + HMF `hmf_pipeline_resources`
+    trees and a `hmftools-pave` container.

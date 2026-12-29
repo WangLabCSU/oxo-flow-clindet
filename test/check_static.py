@@ -1191,6 +1191,30 @@ def readme_contract_errors(rules, readme_text=None):
     return errs
 
 
+def excluded_docs_contract_errors():
+    errs = []
+
+    def need(cond, msg):
+        if not cond:
+            errs.append(msg)
+
+    not_ported = (ROOT / "docs/not_ported.md").read_text()
+    fidelity = (ROOT / "docs/fidelity.md").read_text()
+    for label, needles in [
+        ("BIC-seq2", ["bicseq2_norm.sh", "bicseq.smk", "chr1-23"]),
+        ("esvee", ["esvee_prep", "esvee_v1.0-rc.5.jar", "commented out"]),
+        ("lancet2", ["v2.8.6-main-6b2317c8", "shared target BED"]),
+        ("moalmanac", ["/moalmanac/moalmanac.py", "vanallenlab/moalmanac:latest",
+                       "FACETS"]),
+        ("orange/bamMetrics", ["bamMetrics", "orange.smk", "hmftools-pave"]),
+    ]:
+        need(all(n in not_ported for n in needles),
+             "docs/not_ported.md must record concrete %s upstream blocker evidence" % label)
+        need(all(n in fidelity for n in needles),
+             "docs/fidelity.md must record concrete %s upstream blocker evidence" % label)
+    return errs
+
+
 def metadata_contract_errors(meta, rules, main_text=None):
     errs = []
     main_text = main_text if main_text is not None else (ROOT / "main.oxoflow").read_text()
@@ -1228,6 +1252,23 @@ def metadata_contract_errors(meta, rules, main_text=None):
     need(any("conda" in r.lower() and "mamba" in r.lower() and "PATH" in r
              for r in reqs),
          "metadata requirements must list conda or mamba on PATH")
+    # Excluded middle-tier caller evidence (issue #16): the excluded list must
+    # record the concrete upstream blocker, not just a tool name.
+    excl_text = "\n".join(meta.get("excluded", []))
+    for label, needles in [
+        ("BIC-seq2", ["BIC-seq2", "bicseq2.smk", "bicseq.smk",
+                      "bicseq2_norm.sh", "$bam.bam.stats"]),
+        ("esvee", ["esvee", "esvee.smk", "esvee_v1.0-rc.5.jar",
+                   "known_fusion_bed", "SV_gridss_{sample}.vcf"]),
+        ("lancet2", ["lancet2", "Lancet2.smk", "lancet:v2.8.6-main-6b2317c8",
+                     "{input.regions}.lancet2"]),
+        ("moalmanac", ["moalmanac", "/moalmanac/moalmanac.py", "FACETS",
+                       "vanallenlab/moalmanac:latest"]),
+        ("orange/bamMetrics", ["orange", "orange.smk", "bamMetrics_tumor",
+                               "{outpur.output_dir}"]),
+    ]:
+        need(all(n in excl_text for n in needles),
+             "metadata excluded must record concrete %s upstream blocker evidence" % label)
     # Host/internal jargon sweep on description + requirements + toolchain.
     fields = [desc, req_text,
               meta.get("installation", {}).get("toolchain", "")]
@@ -1295,6 +1336,8 @@ def main():
     check("WGS" in desc and "RNA" in desc and "draft" in desc,
           "metadata description should qualify WGS and draft RNA coverage")
     for e in metadata_contract_errors(meta, rules, main_text=(ROOT / "main.oxoflow").read_text()):
+        check(False, e)
+    for e in excluded_docs_contract_errors():
         check(False, e)
     for e in readme_contract_errors(rules):
         check(False, e)
