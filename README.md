@@ -604,6 +604,21 @@ inventories every gated rule as executed offline, historical+plan,
 plan+static, or aggregator sentinel, and records the excluded CNV/SV/resource
 container families and their upstream blockers.
 
+`scripts/merge_maf.R` is shared by all five MAF merge rules and matches the
+upstream **WES** copy at the pinned commit `360c81d6`
+(`workflow/WES/scripts/merge_maf.R:44`): `fil1` excludes `Targeted_Region`
+and `Intron`, so pure `Intron` rows (`Variant_Classification == "Intron"`,
+e.g. `intron_variant`-only annotations) are dropped from the merged MAF. The
+upstream WGS and RNA copies (`workflow/WGS/scripts/merge_maf.R:51`,
+`workflow/RNA/scripts/merge_maf.R:44`) exclude only `Targeted_Region`, so the
+shared port script drops pure `Intron` rows that upstream WGS/RNA would keep;
+WES is the default catalog path. Only those two classes are excluded by
+`fil1` — other non-exonic classes such as `3'UTR`, `5'UTR`, `IGR`, `RNA`, and
+`3'Flank` still pass — while rows whose `all_effects` contain
+`missense_variant|stop|splice|inframe|frameshift|synonymous` are re-admitted
+via the `fil1 | fil2` union. See `scripts/merge_maf.R` and the
+`test/test_merge_maf.py` guard asserting the `Intron` row is dropped.
+
 ## Source
 
 Ported from **[zyllifeworld/clindet](https://github.com/zyllifeworld/clindet)**,
@@ -743,7 +758,8 @@ boundaries:
 - `test/test_merge_maf.py` — executes all five MAF merge rules with real
   Rscript through `scripts/smk.R`: `#version` comment-prefixed header-only
   inputs (validated union header-only output, deterministic rerun, downstream
-  split), all five rules' numeric duplicate/filter/sample assertions, and
+  split), all five rules' numeric duplicate/filter/sample assertions
+  (including the upstream-WES-baseline pure-`Intron` exclusion), and
   malformed/comment-only/empty/missing-input fail-closed stale cleanup.
 - `test/test_split_maf.py` — executes the real `split_maf_snp_indel` shell
   and upstream `scripts/split_maf.R` with local Rscript (plus stub-Rscript
