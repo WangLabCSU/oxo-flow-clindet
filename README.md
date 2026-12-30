@@ -604,6 +604,16 @@ inventories every gated rule as executed offline, historical+plan,
 plan+static, or aggregator sentinel, and records the excluded CNV/SV/resource
 container families and their upstream blockers.
 
+One deliberate upstream deviation in `scripts/merge_maf.R` (shared by all
+five MAF merge rules): upstream keeps `Intron` calls (`fil1` excludes only
+`Targeted_Region`), while this port also excludes pure `Intron` rows
+(`Variant_Classification == "Intron"`, e.g. `intron_variant`-only
+annotations) from the merged MAF to keep the report MAF focused on
+exonic/splice-impact variants. Rows whose `all_effects` contain
+`missense_variant|stop|splice|inframe|frameshift|synonymous` still pass via
+`fil1 | fil2`. See `scripts/merge_maf.R` and the `test/test_merge_maf.py`
+guard asserting the `Intron` row is dropped.
+
 ## Source
 
 Ported from **[zyllifeworld/clindet](https://github.com/zyllifeworld/clindet)**,
@@ -743,7 +753,8 @@ boundaries:
 - `test/test_merge_maf.py` — executes all five MAF merge rules with real
   Rscript through `scripts/smk.R`: `#version` comment-prefixed header-only
   inputs (validated union header-only output, deterministic rerun, downstream
-  split), all five rules' numeric duplicate/filter/sample assertions, and
+  split), all five rules' numeric duplicate/filter/sample assertions
+  (including the deliberate pure-`Intron` exclusion), and
   malformed/comment-only/empty/missing-input fail-closed stale cleanup.
 - `test/test_split_maf.py` — executes the real `split_maf_snp_indel` shell
   and upstream `scripts/split_maf.R` with local Rscript (plus stub-Rscript
